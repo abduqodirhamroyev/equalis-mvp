@@ -4,6 +4,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const main = $('#main');
   let ME = { user: null, isAdmin: false };
+  const STU = () => !!(ME.user && ME.user.role === 'student');
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtSize = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
@@ -15,7 +16,7 @@
     let data = null; try { data = await res.json(); } catch (e) {}
     // Foydalanuvchi boshqa sahifaga o'tib ketgan bo'lsa, eski javob e'tiborsiz qoldiriladi
     if (rid !== routeId) { const err = new Error('stale'); err.stale = true; throw err; }
-    if (!res.ok) { const err = new Error((data && data.error) || 'generic'); err.status = res.status; throw err; }
+    if (!res.ok) { const err = new Error((data && data.error) || 'generic'); err.status = res.status; err.data = data; throw err; }
     return data;
   }
   const errText = (e) => I18N[LANG]['err_' + e.message] ? t('err_' + e.message) : t('err_generic');
@@ -66,7 +67,7 @@
   function renderAuth() {
     const a = $('#authArea');
     if (ME.user) {
-      a.innerHTML = `<a class="btn btn-ghost btn-sm" href="#/profile">${esc(t('nav_profile'))}</a>
+      a.innerHTML = `<a class="btn btn-ghost btn-sm" href="#/dashboard" title="${esc(t('role_' + ME.user.role))}">${esc(t('nav_dashboard'))}</a>
                      <button class="btn btn-primary btn-sm" id="logoutBtn">${esc(t('logout'))}</button>`;
       $('#logoutBtn').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); ME.user = null; renderAuth(); location.hash = '#/'; };
     } else {
@@ -89,7 +90,7 @@
       <div class="course-body">
         <h3>${esc(tf(c, 'title'))}</h3>
         <div class="meta">${c.subject ? esc(c.subject) + ' · ' : ''}${p.total} ${esc(t('lessons'))}</div>
-        ${ME.user && p.total ? progressBar(p.percent) : ''}
+        ${STU() && p.total ? progressBar(p.percent) : ''}
       </div></a>`;
   }
 
@@ -106,7 +107,7 @@
       return `<div class="card"><div class="icon">${ic}</div><h3>${esc(t('problem_' + i + '_t'))}</h3><p>${esc(t('problem_' + i + '_d'))}</p></div>`;
     }).join('');
 
-    const offers = [['school', 'offer_school', IC.school, 'c1'], ['it', 'offer_it', IC.it, 'c2'], ['materials', 'offer_mat', IC.book, 'c3'], ['games', 'offer_games', IC.game, 'c4']]
+    const offers = [['school', 'offer_school', IC.school, 'c1'], ['it', 'offer_it', IC.it, 'c2'], ['materials', 'offer_mat', IC.book, 'c3'], ['games', 'offer_games', IC.game, 'c4'], ['careers', 'offer_career', IC.chart, 'c2']]
       .map(([r, k, ic, cls]) => `<div class="card offer-card ${cls}"><div class="icon">${ic}</div><h3>${esc(t(k + '_t'))}</h3><p>${esc(t(k + '_d'))}</p>
         <div class="tags">${t(k + '_tags').split('|').map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
         <a class="more" href="#/${r}">${esc(t('learn_more'))} →</a></div>`).join('');
@@ -141,10 +142,17 @@
 
       <section class="block" id="offer"><div class="container">
         <div class="section-head center"><span class="kicker">${esc(t('offer_kicker'))}</span><h2>${esc(t('offer_title'))}</h2></div>
-        <div class="grid g4">${offers}</div>
+        <div class="grid g5">${offers}</div>
       </div></section>
 
       <section class="block alt"><div class="container">
+        <div class="section-head center"><span class="kicker">${esc(t('portals_kicker'))}</span><h2>${esc(t('portals_title'))}</h2></div>
+        <div class="grid g2">${[['student', IC.school], ['teacher', IC.book]].map(([r, ic]) => `<div class="card offer-card portal-card">
+          <div class="icon">${ic}</div><h3>${esc(t('role_' + r))}</h3><p>${esc(t('portal_' + r + '_d'))}</p>
+          <a class="btn btn-primary btn-sm" style="margin-top:16px;align-self:flex-start" href="#/login/${r}">${esc(t('role_' + r))} ${esc(t('enter_as'))} →</a></div>`).join('')}</div>
+      </div></section>
+
+      <section class="block"><div class="container">
         <div class="section-head"><span class="kicker">${esc(t('journey_kicker'))}</span><h2>${esc(t('journey_title'))}</h2></div>
         <div class="grid g3 journey">${journey}</div>
       </div></section>
@@ -192,7 +200,7 @@
     const firstUnfinished = c.lessons.find(l => l.percent < 90) || c.lessons[0];
     const list = c.lessons.map((l, i) => `<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
         <span class="n">${l.percent >= 90 ? '✓' : i + 1}</span>
-        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${ME.user ? l.percent + '% ' + esc(t('completed')) : (l.youtube_id ? 'YouTube' : fmtSize(l.video_size))}</small></span></a></li>`).join('');
+        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${STU() ? l.percent + '% ' + esc(t('completed')) : (l.youtube_id ? 'YouTube' : fmtSize(l.video_size))}</small></span></a></li>`).join('');
     main.innerHTML = pageHead(tf(c, 'title'), tf(c, 'desc'), `<div class="crumbs"><a href="${back[0]}">← ${esc(back[1])}</a></div>`) + `
       <div class="container"><div class="player-layout">
         <div class="card">
@@ -202,12 +210,14 @@
         <aside class="card">
           ${c.category === 'school' && c.grade ? `<p class="meta">${c.grade}-${esc(t('grade'))}${c.subject ? ' · ' + esc(c.subject) : ''}</p>` : (c.subject ? `<p class="meta">${esc(c.subject)}</p>` : '')}
           <p class="meta">${c.progress.total} ${esc(t('lessons'))}</p>
-          ${ME.user ? `<div class="prog-box" style="margin:16px 0"><div class="ring" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div>
+          ${STU() ? `<div class="prog-box" style="margin:16px 0"><div class="ring" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div>
               <div><b>${esc(t('course_progress'))}</b><br><span class="meta">${c.progress.completed}/${c.progress.total} ${esc(t('completed'))}</span></div></div>`
-            : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`}
+            : (ME.user ? `<div class="notice">${esc(t('progress_for_students'))}</div>` : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`)}
           ${firstUnfinished ? `<a class="btn btn-primary" style="width:100%" href="#/lesson/${firstUnfinished.id}">${esc(c.progress.percent > 0 ? t('continue') : t('start'))}</a>` : ''}
+          <div id="compBox"></div>
         </aside>
       </div></div>`;
+    if (STU() && c.lessons.length && window.EQ_PORTAL) window.EQ_PORTAL.completionBox(c, $('#compBox'));
   }
 
   // Videodars + progressni kuzatish
@@ -218,7 +228,7 @@
     const idx = c.lessons.findIndex(x => x.id === l.id);
     const prev = c.lessons[idx - 1], next = c.lessons[idx + 1];
     const list = c.lessons.map((x, i) => `<li class="${x.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${x.id}" class="${x.id === l.id ? 'current' : ''}" ${x.id === l.id ? 'aria-current="page"' : ''}>
-        <span class="n">${x.percent >= 90 ? '✓' : i + 1}</span><span class="info">${esc(tf(x, 'title'))}${ME.user ? `<br><small>${x.percent}%</small>` : ''}</span></a></li>`).join('');
+        <span class="n">${x.percent >= 90 ? '✓' : i + 1}</span><span class="info">${esc(tf(x, 'title'))}${STU() ? `<br><small>${x.percent}%</small>` : ''}</span></a></li>`).join('');
 
     main.innerHTML = `<div class="container" style="padding-top:28px">
       <div class="crumbs"><a href="#/course/${c.id}">← ${esc(tf(c, 'title'))}</a></div>
@@ -227,14 +237,14 @@
           <div class="video-wrap">${l.youtube_id ? '<div id="ytplayer"></div>' : `<video id="vid" controls preload="metadata" playsinline src="${esc(l.video_url)}"></video>`}</div>
           <h1 style="font-size:2rem;margin-top:20px">${esc(tf(l, 'title'))}</h1>
           ${tf(l, 'desc') ? `<p>${esc(tf(l, 'desc'))}</p>` : ''}
-          ${ME.user ? `<div id="lessonProg">${progressBar(l.progress.percent, t('lesson_progress'))}</div>` : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`}
+          ${STU() ? `<div id="lessonProg">${progressBar(l.progress.percent, t('lesson_progress'))}</div>` : ME.user ? `<div class="notice">${esc(t('progress_for_students'))}</div>` : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`}
           <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
             ${prev ? `<a class="btn btn-ghost btn-sm" href="#/lesson/${prev.id}">← ${esc(t('prev_lesson'))}</a>` : ''}
             ${next ? `<a class="btn btn-primary btn-sm" href="#/lesson/${next.id}">${esc(t('next_lesson'))} →</a>` : ''}
           </div>
         </div>
         <aside class="card">
-          ${ME.user ? `<div class="prog-box" style="margin-bottom:12px"><div class="ring" id="courseRing" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div><div><b>${esc(t('course_progress'))}</b></div></div>` : ''}
+          ${STU() ? `<div class="prog-box" style="margin-bottom:12px"><div class="ring" id="courseRing" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div><div><b>${esc(t('course_progress'))}</b></div></div>` : ''}
           <h3>${esc(t('course_lessons'))}</h3><ul class="lesson-list">${list}</ul>
         </aside>
       </div></div>`;
@@ -243,12 +253,12 @@
     let lastT = null, dirty = false, timer = null, getPos = () => 0;
     const pct = () => Math.round(seg.filter(x => x === '1').length / seg.length * 100);
     const send = (keepalive) => {
-      if (!ME.user || !dirty) return; dirty = false;
+      if (!STU() || !dirty) return; dirty = false;
       fetch('/api/progress', { method: 'POST', credentials: 'same-origin', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lesson_id: l.id, segments: seg.join(''), last_position: getPos() || 0 }) }).catch(() => {});
     };
     const render = () => {
-      if (!ME.user) return;
+      if (!STU()) return;
       const p = pct();
       $('#lessonProg').innerHTML = progressBar(p, t('lesson_progress'));
       // kurs foizini mahalliy hisoblash
@@ -367,43 +377,17 @@
       `<div class="container"><iframe class="game-frame" src="${esc(g.play_url.startsWith('/') ? g.play_url + '?lang=' + LANG : g.play_url)}" title="${esc(tf(g, 'title'))}" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" referrerpolicy="no-referrer"></iframe></div>`;
   }
 
-  function pageAuth(mode) {
-    const reg = mode === 'register';
-    main.innerHTML = `<div class="container"><div class="card auth-box">
-      <h1 style="font-size:2rem">${esc(t(reg ? 'register_title' : 'login_title'))}</h1>
-      <form id="authForm" novalidate>
-        <div class="error" id="authErr" role="alert"></div>
-        ${reg ? `<div class="field"><label for="f_name">${esc(t('name'))}</label><input id="f_name" name="name" autocomplete="name" required></div>` : ''}
-        <div class="field"><label for="f_email">${esc(t('email'))}</label><input id="f_email" name="email" type="email" autocomplete="email" required></div>
-        <div class="field"><label for="f_pass">${esc(t('password'))}</label><input id="f_pass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="6">${reg ? `<small>${esc(t('password_hint'))}</small>` : ''}</div>
-        <button class="btn btn-primary" style="width:100%" type="submit">${esc(t(reg ? 'register' : 'login'))}</button>
-      </form>
-      <p style="margin-top:18px;text-align:center">${esc(t(reg ? 'have_account' : 'no_account'))} <a href="#/${reg ? 'login' : 'register'}">${esc(t(reg ? 'login' : 'register'))}</a></p>
-    </div></div>`;
-    $('#authForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const body = Object.fromEntries(new FormData(e.target));
-      try {
-        await api('/api/auth/' + (reg ? 'register' : 'login'), { method: 'POST', body: JSON.stringify(body) });
-        ME = await api('/api/me'); renderAuth(); location.hash = '#/profile';
-      } catch (err) { $('#authErr').textContent = errText(err); }
-    };
-  }
-
-  async function pageProfile() {
-    if (!ME.user) { location.hash = '#/login'; return; }
-    const d = await api('/api/me/progress');
-    main.innerHTML = pageHead(t('profile_title'), ME.user.name + ' · ' + ME.user.email) + `<div class="container">
-      ${d.courses.length ? `<div class="grid g3">${d.courses.map(courseCard).join('')}</div>` :
-        `<div class="empty">${IC.box}<p>${esc(t('profile_empty'))}</p><a class="btn btn-primary" href="#/school">${esc(t('hero_cta'))}</a></div>`}
-    </div>`;
-  }
+  // Portal sahifalari (portal.js) uchun umumiy yordamchilar
+  window.EQ = {
+    api, esc, t, tf: (o, f) => tf(o, f), $, IC, emptyBox, pageHead, progressBar, courseCard, fmtSize, errText,
+    main: () => main, me: () => ME, setMe: (m) => { ME = m; renderAuth(); }, renderAuth, go: (h) => { location.hash = h; }
+  };
 
   // ---------- Router ----------
   async function route() {
     routeId++;
     if (activeTracker) { activeTracker(); activeTracker = null; }
-    const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
+    const parts = (location.hash.replace(/^#\/?/, '').split('?')[0] || '').split('/').filter(Boolean);
     const [p, arg] = parts;
     document.querySelectorAll('nav.main a').forEach(a => a.classList.toggle('active', a.dataset.route === (p || 'home')));
     $('#mainNav').classList.remove('open');
@@ -418,10 +402,9 @@
         case 'materials': await pageMaterials(arg); break;
         case 'games': await pageGames(); break;
         case 'game': await pageGame(arg); break;
-        case 'login': pageAuth('login'); break;
-        case 'register': pageAuth('register'); break;
-        case 'profile': await pageProfile(); break;
-        default: main.innerHTML = `<div class="container">${emptyBox('not_found')}</div>`;
+        default:
+          if (window.EQ_PORTAL && window.EQ_PORTAL.routes[p]) { await window.EQ_PORTAL.routes[p](arg, parts); break; }
+          main.innerHTML = `<div class="container">${emptyBox('not_found')}</div>`;
       }
     } catch (e) {
       if (e.stale) return;

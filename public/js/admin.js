@@ -9,6 +9,7 @@
   const fmtDate = (s) => s ? s.replace('T', ' ').slice(0, 16) : '';
 
   const ERR = {
+    vacancy_fields_required: "Sarlavha (UZ), mutaxassislik va tashkilot nomini kiriting.", question_invalid: "Savol matni, kamida 2 ta javob varianti va to'g'ri javobni kiriting.",
     invalid_credentials: "Login yoki parol noto'g'ri.", too_many_attempts: "Juda ko'p urinish. 15 daqiqadan so'ng qayta urinib ko'ring.",
     title_required: "O'zbekcha sarlavhani kiriting.", grade_required: "Sinfni tanlang (1–11).", video_required: "Video faylni tanlang.",
     file_required: "Faylni tanlang.", file_too_large: "Fayl hajmi ruxsat etilgan chegaradan katta.", bad_file_type: "Bu fayl formatiga ruxsat yo'q.",
@@ -96,6 +97,8 @@
       <div class="kpis">
         ${k(s.users, "Ro'yxatdan o'tganlar")}${k(s.active_learners, "Faol o'quvchilar")}${k(s.courses, 'Kurslar')}${k(s.lessons, 'Videodarslar')}
         ${k(s.materials, "O'quv qo'llanmalar")}${k(s.games, "O'yinlar")}${k(s.downloads, 'Yuklab olishlar')}${k(s.avg_progress + '%', "O'rtacha progress")}
+        ${k(s.students, "O'quvchilar")}${k(s.teachers, "O'qituvchilar")}${k(s.certificates, 'Sertifikatlar')}
+        ${k(s.vacancies, 'Vakansiyalar')}${k(s.applications_new, 'Yangi arizalar')}${k(s.notes_new, 'Yangi takliflar')}
       </div>
       <div class="panel"><h2>Xotira</h2><p>Yuklangan fayllar umumiy hajmi: <b>${fmtSize(s.storage_bytes)}</b></p></div>
       <div class="panel"><h2>So'nggi ro'yxatdan o'tganlar</h2>
@@ -129,6 +132,7 @@
         ${list.map(c => `<tr><td><b>${esc(c.title_uz)}</b></td>${cat === 'school' ? `<td>${c.grade}-sinf</td>` : ''}<td>${esc(c.subject)}</td><td>${c.lesson_count}</td>
           <td>${c.published ? '<span class="pill ok">Faol</span>' : '<span class="pill off">Yashirin</span>'}</td>
           <td class="actions"><a class="btn btn-primary btn-sm" href="#lessons/${c.id}">Videodarslar</a>
+            <a class="btn btn-ghost btn-sm" href="#quiz/${c.id}">Yakuniy test</a>
             <button class="btn btn-ghost btn-sm" data-edit="${c.id}">Tahrirlash</button>
             <button class="btn btn-danger btn-sm" data-del="${c.id}">O'chirish</button></td></tr>`).join('')}
         </tbody></table></div>` : `<p class="hint">Hozircha kurslar yo'q. Yuqoridagi forma orqali birinchi kursni qo'shing.</p>`}
@@ -227,20 +231,24 @@
   }
 
   async function viewMaterials() {
-    const list = await api('/api/materials');
+    const list = await api('/api/admin/materials');
     main.innerHTML = `<h1>O'quv qo'llanmalar</h1>
       <div class="panel"><h2>Qo'llanma yuklash</h2>
         <form id="matForm">${langFields()}
           <div class="row">
             <div class="field"><label>Sinf (ixtiyoriy)</label><select name="grade"><option value="">—</option>${gradeOptions()}</select></div>
             <div class="field"><label>Fan</label><input name="subject"></div>
+            <div class="field"><label>Kimlar uchun</label><select name="audience">${[['all','Hamma'],['students',"O'quvchilar"],['teachers',"O'qituvchilar (materiallar, topshiriqlar)"]].map(([v, l]) => `<option value="${v}" ${('all') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          </div>
+          <div class="row">
             <div class="field"><label>Fayl * (faqat PDF, DOC, DOCX — 100 MB gacha)</label><input type="file" name="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></div>
           </div>
           <button class="btn btn-primary" id="matBtn">Yuklash</button>${bar('matBar')}
         </form></div>
       <div class="panel"><h2>Qo'llanmalar (${list.length})</h2>
-        ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sarlavha</th><th>Format</th><th>Sinf</th><th>Hajmi</th><th>Yuklab olingan</th><th></th></tr></thead><tbody>
+        ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sarlavha</th><th>Format</th><th>Kimlar uchun</th><th>Sinf</th><th>Hajmi</th><th>Yuklab olingan</th><th></th></tr></thead><tbody>
           ${list.map(m => `<tr><td><b>${esc(m.title_uz)}</b><br><span class="hint">${esc(m.file_name)}</span></td><td><span class="pill">${esc(m.file_type.toUpperCase())}</span></td>
+            <td>${({ all: 'Hamma', students: "O'quvchilar", teachers: "O'qituvchilar" })[m.audience] || 'Hamma'}</td>
             <td>${m.grade ? m.grade + '-sinf' : '—'}</td><td>${fmtSize(m.file_size)}</td><td>${m.downloads}</td>
             <td class="actions"><a class="btn btn-ghost btn-sm" href="/api/materials/${m.id}/download">Yuklab olish</a>
             <button class="btn btn-ghost btn-sm" data-edit="${m.id}">Tahrirlash</button>
@@ -261,6 +269,7 @@
       openDialog(`<h2>Qo'llanmani tahrirlash</h2><form id="editMat">${langFields(m)}
         <div class="row two"><div class="field"><label>Sinf</label><select name="grade"><option value="">—</option>${gradeOptions(m.grade)}</select></div>
         <div class="field"><label>Fan</label><input name="subject" value="${esc(m.subject)}"></div></div>
+        <div class="field"><label>Kimlar uchun</label><select name="audience">${[['all','Hamma'],['students',"O'quvchilar"],['teachers',"O'qituvchilar (materiallar, topshiriqlar)"]].map(([v, l]) => `<option value="${v}" ${(m.audience) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <button class="btn btn-primary">Saqlash</button></form>`, (d) => {
         $('#editMat', d).onsubmit = async (e) => {
           e.preventDefault();
@@ -310,8 +319,8 @@
   async function viewUsers() {
     const list = await api('/api/admin/users');
     main.innerHTML = `<h1>Foydalanuvchilar</h1><div class="panel">
-      ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ism</th><th>Email</th><th>Ro'yxatdan o'tgan</th><th>Boshlagan darslar</th><th>O'rtacha progress</th><th>Holat</th><th></th></tr></thead><tbody>
-        ${list.map(u => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${fmtDate(u.created_at)}</td><td>${u.lessons_started}</td><td>${u.avg_percent}%</td>
+      ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ism</th><th>Email</th><th>Turi</th><th>Bog'lanishlar</th><th>Ro'yxatdan o'tgan</th><th>Boshlagan darslar</th><th>O'rtacha progress</th><th>Holat</th><th></th></tr></thead><tbody>
+        ${list.map(u => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td><span class="pill">${({ student: "O'quvchi", teacher: "O'qituvchi" })[u.role] || u.role}</span></td><td>${u.links ? `<button class="btn btn-ghost btn-sm" data-links="${u.id}">${u.links} ta</button>` : '—'}</td><td>${fmtDate(u.created_at)}</td><td>${u.lessons_started}</td><td>${u.avg_percent}%</td>
           <td>${u.blocked ? '<span class="pill off">Bloklangan</span>' : '<span class="pill ok">Faol</span>'}</td>
           <td class="actions"><button class="btn btn-ghost btn-sm" data-prog="${u.id}">Progress</button>
           <button class="btn btn-ghost btn-sm" data-block="${u.id}" data-state="${u.blocked}">${u.blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button>
@@ -323,6 +332,12 @@
       openDialog(`<h2>${esc(u.name)} — progress</h2>${rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kurs</th><th>Dars</th><th>Progress</th><th>Oxirgi faollik</th></tr></thead><tbody>
         ${rows.map(r => `<tr><td>${esc(r.course)}</td><td>${esc(r.lesson)}</td><td style="min-width:140px"><div class="progress"><span style="width:${r.percent}%"></span></div> ${r.percent}%</td><td>${fmtDate(r.updated_at)}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="hint">Hali birorta dars boshlanmagan.</p>'}`);
+    });
+    main.querySelectorAll('[data-links]').forEach(b => b.onclick = async () => {
+      const rows = await api(`/api/admin/users/${b.dataset.links}/links`);
+      openDialog(`<h2>Bog'lanishlar</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>O'qituvchi</th><th>O'quvchi</th><th>Holat</th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td>${esc(r.observer)}<br><span class="hint">${esc(r.observer_email)}</span></td><td>${esc(r.student)}<br><span class="hint">${esc(r.student_email)}</span></td><td>${r.status === 'approved' ? 'Tasdiqlangan' : r.status === 'pending' ? 'Kutilmoqda' : 'Rad etilgan'}</td></tr>`).join('')}
+        </tbody></table></div>`);
     });
     main.querySelectorAll('[data-block]').forEach(b => b.onclick = async () => {
       await api(`/api/admin/users/${b.dataset.block}/block`, { method: 'POST', body: JSON.stringify({ blocked: b.dataset.state !== '1' }) });
@@ -348,10 +363,12 @@
     };
   }
 
+  window.ADMIN = { api, esc, toast, errMsg, langFields, bindLangTabs, openDialog, fmtDate, main, $ };
+
   // ---------- Router ----------
   async function route() {
     const [v, arg] = (location.hash.slice(1) || 'dashboard').split('/');
-    document.querySelectorAll('#adminNav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + (v === 'lessons' ? '' : v)));
+    document.querySelectorAll('#adminNav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lessons: '', quiz: '', apps: 'careers' }[v] !== undefined ? { lessons: '', quiz: '', apps: 'careers' }[v] : v)));
     main.innerHTML = '<p class="hint">Yuklanmoqda...</p>';
     try {
       if (v === 'school' || v === 'it') await viewCourses(v);
@@ -359,6 +376,7 @@
       else if (v === 'materials') await viewMaterials();
       else if (v === 'games') await viewGames();
       else if (v === 'users') await viewUsers();
+      else if (window.ADMIN_EXT && window.ADMIN_EXT[v]) await window.ADMIN_EXT[v](arg);
       else if (v === 'settings') viewSettings();
       else await viewDashboard();
     } catch (e) { if (e.message !== 'admin_required') main.innerHTML = `<p class="error">${esc(errMsg(e.message))}</p>`; }
