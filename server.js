@@ -604,7 +604,7 @@ app.post('/api/admin/games', requireAdmin, handleUpload(uploadGame.fields([{ nam
   const url = str(req.body.url, 1000);
   const cleanup = () => { if (file) removeUpload('games/' + file.filename); if (coverFile) fs.rm(coverFile.path, { force: true }, () => {}); };
   if (!f.title_uz) { cleanup(); return res.status(400).json({ error: 'title_required' }); }
-  if (!file && !/^https:\/\//i.test(url)) { cleanup(); return res.status(400).json({ error: 'game_source_required' }); }
+  if (!file && !/^https:\/\//i.test(url) && !/^\/games\/[\w-]+\.html$/.test(url)) { cleanup(); return res.status(400).json({ error: 'game_source_required' }); }
   let cover = null;
   try { cover = moveCover(coverFile); } catch (e) { cleanup(); return res.status(400).json({ error: e.message }); }
   const info = db.prepare(`INSERT INTO games (title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, url, file, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
