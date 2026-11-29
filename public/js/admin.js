@@ -13,6 +13,7 @@
     title_required: "O'zbekcha sarlavhani kiriting.", grade_required: "Sinfni tanlang (1–11).", video_required: "Video faylni tanlang.",
     file_required: "Faylni tanlang.", file_too_large: "Fayl hajmi ruxsat etilgan chegaradan katta.", bad_file_type: "Bu fayl formatiga ruxsat yo'q.",
     bad_image_type: "Rasm faqat JPG, PNG yoki WEBP bo'lishi kerak.", image_too_large: "Rasm 10 MB dan oshmasligi kerak.",
+    bad_youtube_url: "YouTube havolasi noto'g'ri. Masalan: https://www.youtube.com/watch?v=...", one_source_only: "Faqat bitta manba tanlang: havola yoki fayl.",
     game_source_required: "O'yin uchun https:// havola yoki HTML fayl kiriting.", password_short: "Yangi parol kamida 8 ta belgidan iborat bo'lsin.",
     admin_required: "Sessiya tugadi. Qayta kiring."
   };
@@ -161,30 +162,50 @@
     const lessons = await api(`/api/admin/courses/${c.id}/lessons`);
     main.innerHTML = `<p><a href="#${c.category}">← ${c.category === 'school' ? 'Maktab darslari' : 'IT / Texnologiya'}</a></p>
       <h1>${esc(c.title_uz)}</h1><p class="hint">${c.grade ? c.grade + '-sinf · ' : ''}${esc(c.subject || '')}</p>
-      <div class="panel"><h2>Videodars yuklash</h2>
+      <div class="panel"><h2>Videodars qo'shish</h2>
         <form id="lessonForm">
           ${langFields()}
-          <div class="field"><label>Video fayl * (MP4, WEBM, OGG, MOV, M4V — 150 MB gacha)</label><input type="file" name="video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.m4v,.mov" required></div>
-          <button class="btn btn-primary" id="lessonBtn">Yuklash</button>
+          <div class="field"><label>Video manbai *</label>
+            <div class="lang-tabs" role="radiogroup">
+              <button type="button" role="radio" data-src="youtube" aria-selected="true">YouTube havolasi</button>
+              <button type="button" role="radio" data-src="file" aria-selected="false">Video fayl yuklash</button>
+            </div></div>
+          <div class="field" data-srcpane="youtube"><label for="yt_url">YouTube havolasi</label><input id="yt_url" name="youtube_url" type="url" placeholder="https://www.youtube.com/watch?v=... yoki https://youtu.be/..."><small>Video saytning o'zida ochiladi. YouTube'da video "Ommaviy" yoki "Havola orqali" (Unlisted) bo'lishi va joylashtirishga ruxsat berilgan bo'lishi kerak.</small></div>
+          <div class="field" data-srcpane="file" hidden><label>Video fayl (MP4, WEBM, OGG, MOV, M4V — 150 MB gacha)</label><input type="file" name="video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.m4v,.mov"></div>
+          <button class="btn btn-primary" id="lessonBtn">Qo'shish</button>
           ${bar('lessonBar')}
         </form>
-        <p class="hint" style="margin-top:10px">Brauzerlarda eng yaxshi ishlaydigan format — MP4 (H.264).</p>
+        <p class="hint" style="margin-top:10px">Video fayl yuklasangiz, eng yaxshi format — MP4 (H.264).</p>
       </div>
       <div class="panel"><h2>Videodarslar (${lessons.length})</h2>
-        ${lessons.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Sarlavha</th><th>Hajmi</th><th>Qo'shilgan</th><th></th></tr></thead><tbody>
-          ${lessons.map(l => `<tr><td>${l.position}</td><td><b>${esc(l.title_uz)}</b></td><td>${fmtSize(l.video_size)}</td><td>${fmtDate(l.created_at)}</td>
-            <td class="actions"><a class="btn btn-ghost btn-sm" href="/media/${esc(l.video)}" target="_blank">Ko'rish</a>
+        ${lessons.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Sarlavha</th><th>Manba / hajmi</th><th>Qo'shilgan</th><th></th></tr></thead><tbody>
+          ${lessons.map(l => `<tr><td>${l.position}</td><td><b>${esc(l.title_uz)}</b></td><td>${l.youtube_id ? '<span class="pill">YouTube</span>' : fmtSize(l.video_size)}</td><td>${fmtDate(l.created_at)}</td>
+            <td class="actions"><a class="btn btn-ghost btn-sm" href="${l.youtube_id ? '/#/lesson/' + l.id : '/media/' + esc(l.video)}" target="_blank">Ko'rish</a>
             <button class="btn btn-ghost btn-sm" data-edit="${l.id}">Tahrirlash</button>
             <button class="btn btn-danger btn-sm" data-del="${l.id}">O'chirish</button></td></tr>`).join('')}
         </tbody></table></div>` : `<p class="hint">Bu kursga hali videodars yuklanmagan.</p>`}
       </div>`;
     bindLangTabs(main);
+    let src = 'youtube';
+    main.querySelectorAll('[data-src]').forEach(b => b.onclick = () => {
+      src = b.dataset.src;
+      main.querySelectorAll('[data-src]').forEach(x => x.setAttribute('aria-selected', x === b));
+      main.querySelectorAll('[data-srcpane]').forEach(p => p.hidden = p.dataset.srcpane !== src);
+    });
     $('#lessonForm').onsubmit = async (e) => {
       e.preventDefault();
+      const fd = new FormData(e.target);
       const f = e.target.video.files[0];
-      if (f && f.size > 150 * MB) { toast('Video hajmi 150 MB dan oshmasligi kerak.', true); return; }
+      if (src === 'youtube') {
+        fd.delete('video');
+        if (!e.target.youtube_url.value.trim()) { toast('YouTube havolasini kiriting.', true); return; }
+      } else {
+        fd.delete('youtube_url');
+        if (!f) { toast('Video faylni tanlang.', true); return; }
+        if (f.size > 150 * MB) { toast('Video hajmi 150 MB dan oshmasligi kerak.', true); return; }
+      }
       $('#lessonBtn').disabled = true;
-      try { await upload(`/api/admin/courses/${c.id}/lessons`, new FormData(e.target), 'POST', p => setBar('lessonBar', p)); toast('Videodars yuklandi'); viewLessons(c.id); }
+      try { await upload(`/api/admin/courses/${c.id}/lessons`, fd, 'POST', p => setBar('lessonBar', p)); toast("Videodars qo'shildi"); viewLessons(c.id); }
       catch (err) { toast(errMsg(err.message), true); hideBar('lessonBar'); $('#lessonBtn').disabled = false; }
     };
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {

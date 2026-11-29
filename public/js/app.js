@@ -192,7 +192,7 @@
     const firstUnfinished = c.lessons.find(l => l.percent < 90) || c.lessons[0];
     const list = c.lessons.map((l, i) => `<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
         <span class="n">${l.percent >= 90 ? '✓' : i + 1}</span>
-        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${ME.user ? l.percent + '% ' + esc(t('completed')) : fmtSize(l.video_size)}</small></span></a></li>`).join('');
+        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${ME.user ? l.percent + '% ' + esc(t('completed')) : (l.youtube_id ? 'YouTube' : fmtSize(l.video_size))}</small></span></a></li>`).join('');
     main.innerHTML = pageHead(tf(c, 'title'), tf(c, 'desc'), `<div class="crumbs"><a href="${back[0]}">← ${esc(back[1])}</a></div>`) + `
       <div class="container"><div class="player-layout">
         <div class="card">
@@ -224,7 +224,7 @@
       <div class="crumbs"><a href="#/course/${c.id}">← ${esc(tf(c, 'title'))}</a></div>
       <div class="player-layout">
         <div>
-          <div class="video-wrap"><video id="vid" controls preload="metadata" playsinline src="${esc(l.video_url)}"></video></div>
+          <div class="video-wrap">${l.youtube_id ? '<div id="ytplayer"></div>' : `<video id="vid" controls preload="metadata" playsinline src="${esc(l.video_url)}"></video>`}</div>
           <h1 style="font-size:2rem;margin-top:20px">${esc(tf(l, 'title'))}</h1>
           ${tf(l, 'desc') ? `<p>${esc(tf(l, 'desc'))}</p>` : ''}
           ${ME.user ? `<div id="lessonProg">${progressBar(l.progress.percent, t('lesson_progress'))}</div>` : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`}
@@ -239,17 +239,16 @@
         </aside>
       </div></div>`;
 
-    if (!ME.user) return;
-    const vid = $('#vid');
     const seg = l.progress.segments.split('');
-    let lastT = null, dirty = false, timer = null;
+    let lastT = null, dirty = false, timer = null, getPos = () => 0;
     const pct = () => Math.round(seg.filter(x => x === '1').length / seg.length * 100);
     const send = (keepalive) => {
-      if (!dirty) return; dirty = false;
+      if (!ME.user || !dirty) return; dirty = false;
       fetch('/api/progress', { method: 'POST', credentials: 'same-origin', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lesson_id: l.id, segments: seg.join(''), last_position: vid.currentTime || 0 }) }).catch(() => {});
+        body: JSON.stringify({ lesson_id: l.id, segments: seg.join(''), last_position: getPos() || 0 }) }).catch(() => {});
     };
     const render = () => {
+      if (!ME.user) return;
       const p = pct();
       $('#lessonProg').innerHTML = progressBar(p, t('lesson_progress'));
       // kurs foizini mahalliy hisoblash
@@ -258,26 +257,77 @@
       const cur = main.querySelector('.lesson-list a.current small'); if (cur) cur.textContent = p + '%';
       const ring = $('#courseRing'); if (ring) { ring.style.setProperty('--p', cp); ring.querySelector('b').textContent = cp + '%'; }
     };
-    vid.addEventListener('loadedmetadata', () => {
-      if (l.progress.last_position > 5 && l.progress.last_position < vid.duration - 5) vid.currentTime = l.progress.last_position;
-    });
-    vid.addEventListener('timeupdate', () => {
-      const d = vid.duration; if (!d || !isFinite(d)) return;
-      const cur = vid.currentTime;
-      // Faqat haqiqiy ko'rish hisoblanadi: oldinga sakrash (seek) bo'laklarni belgilamaydi
-      if (lastT !== null && !vid.seeking && cur >= lastT && cur - lastT < 3) {
+    // Faqat haqiqiy ko'rish hisoblanadi: oldinga sakrash (seek) bo'laklarni belgilamaydi
+    const tick = (cur, d, maxStep) => {
+      if (!d || !isFinite(d)) return;
+      if (lastT !== null && cur >= lastT && cur - lastT < maxStep) {
         const a = Math.floor(lastT / d * 100), b = Math.min(99, Math.floor(cur / d * 100));
         for (let i = a; i <= b; i++) if (seg[i] !== '1') { seg[i] = '1'; dirty = true; }
         if (dirty) render();
       }
       lastT = cur;
-    });
+    };
+    const finish = (cur, d) => { if (d && cur / d > 0.98 && seg[99] !== '1') { seg[99] = '1'; dirty = true; render(); } send(); };
+    const resumeAt = (d) => (l.progress.last_position > 5 && (!d || l.progress.last_position < d - 5)) ? l.progress.last_position : 0;
+
+    if (l.youtube_id) {
+      // YouTube videosi sayt ichida (IFrame Player API orqali) ko'rsatiladi
+      const rid = routeId;
+      await loadYouTubeAPI();
+      if (rid !== routeId || !document.getElementById('ytplayer')) return;
+      let poll = null;
+      const player = new YT.Player('ytplayer', {
+        host: 'https://www.youtube-nocookie.com',
+        videoId: l.youtube_id,
+        playerVars: { rel: 0, modestbranding: 1, playsinline: 1, start: Math.floor(resumeAt(0)), hl: LANG },
+        events: {
+          onStateChange: (e) => {
+            const d = player.getDuration();
+            if (e.data === YT.PlayerState.PLAYING) {
+              lastT = player.getCurrentTime();
+              clearInterval(poll);
+              poll = setInterval(() => tick(player.getCurrentTime(), player.getDuration(), 1.5 * (player.getPlaybackRate() || 1) + 1.5), 1000);
+            } else {
+              clearInterval(poll); poll = null;
+              if (e.data === YT.PlayerState.ENDED) finish(d, d);
+              else if (e.data === YT.PlayerState.PAUSED) { tick(player.getCurrentTime(), d, 1.5 * (player.getPlaybackRate() || 1) + 1.5); send(); }
+              lastT = null;
+            }
+          }
+        }
+      });
+      getPos = () => (player && player.getCurrentTime ? player.getCurrentTime() : 0);
+      const stopPoll = () => clearInterval(poll);
+      timer = setInterval(() => send(), 10000);
+      activeFlush = () => send(true);
+      activeTracker = () => { stopPoll(); clearInterval(timer); send(true); activeFlush = null; try { player.destroy(); } catch (e) {} };
+      return;
+    }
+
+    const vid = $('#vid');
+    getPos = () => vid.currentTime;
+    vid.addEventListener('loadedmetadata', () => { const r = resumeAt(vid.duration); if (r) vid.currentTime = r; });
+    vid.addEventListener('timeupdate', () => { if (!vid.seeking) tick(vid.currentTime, vid.duration, 3); });
     vid.addEventListener('seeking', () => { lastT = null; });
-    vid.addEventListener('ended', () => { const d = vid.duration; if (d && vid.currentTime / d > 0.98) { seg[99] = '1'; dirty = true; render(); } send(); });
+    vid.addEventListener('ended', () => finish(vid.currentTime, vid.duration));
     vid.addEventListener('pause', () => send());
     timer = setInterval(() => send(), 10000);
     activeFlush = () => send(true);
     activeTracker = () => { clearInterval(timer); send(true); activeFlush = null; };
+  }
+
+  let ytApiPromise = null;
+  function loadYouTubeAPI() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    if (!ytApiPromise) ytApiPromise = new Promise((resolve, reject) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.onerror = () => { ytApiPromise = null; reject(new Error('youtube')); };
+      document.head.appendChild(s);
+    });
+    return ytApiPromise;
   }
   let activeFlush = null;
   document.addEventListener('visibilitychange', () => { if (document.hidden && activeFlush) activeFlush(); });
