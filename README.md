@@ -37,6 +37,13 @@ Parolni admin panel → **Sozlamalar** bo'limidan o'zgartirish mumkin. Serverda 
 Saytda hech qanday soxta hisob, demo kurs yoki to'qima statistika yo'q — barcha kontent admin panel orqali qo'shiladi,
 bosh sahifadagi raqamlar faqat bazadagi haqiqiy ma'lumotdan olinadi.
 
+## Kabinetlar va karyera
+- **O'quvchi kabineti** — kurslar va progress, yakuniy tekshiruv, sertifikatlar (chop etish/PDF), vakansiyalarga arizalar, o'qituvchi izohlari, kuzatish so'rovlarini tasdiqlash.
+- **O'qituvchi kabineti** — o'quvchini email orqali qo'shish (o'quvchi tasdiqlagach progressi ko'rinadi), yakunlash holati jadvali, o'qituvchilar uchun materiallar, dars takliflari va o'quvchiga qo'llab-quvvatlash izohlari.
+- **Karyera** — inklyuziv yoshlar uchun vakansiyalar mutaxassislik va ish turi bo'yicha; arizalarni admin ko'rib chiqadi.
+- **Yakuniy test** — admin har bir kurs uchun savollar qo'shadi (o'tish chegarasi 70%). Test bo'lmasa, barcha darslar yakunlangach sertifikat beriladi.
+- Sertifikat haqiqiyligini `/#/certificate/<raqam>` manzili orqali tekshirish mumkin.
+
 ## Ma'lumotlar
 Barcha ma'lumotlar `data/` papkasida: `equalis.db` (SQLite) va `uploads/` (videolar, qo'llanmalar, rasmlar, o'yinlar).
 Zaxira nusxa uchun shu papkani saqlang. Boshqa joyda saqlash: `DATA_DIR=/yo'l npm start`.

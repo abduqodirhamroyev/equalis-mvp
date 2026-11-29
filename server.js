@@ -149,6 +149,7 @@ function youtubeId(input) {
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
 
+let portalApi = null;
 const SEGMENTS = 100; // video 100 ta bo'lakka bo'linadi — har bir bo'lak 1%
 
 // ---------------------------------------------------------------------------
@@ -183,7 +184,7 @@ app.use((req, res, next) => {
     if (s) {
       if (s.is_admin) req.isAdmin = true;
       else if (s.user_id) {
-        const u = db.prepare('SELECT id, name, email, blocked, created_at FROM users WHERE id = ?').get(s.user_id);
+        const u = db.prepare('SELECT id, name, email, role, blocked, created_at FROM users WHERE id = ?').get(s.user_id);
         if (u && !u.blocked) req.user = u;
       }
     }
@@ -282,12 +283,22 @@ app.post('/api/auth/register', (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'email_invalid' });
   if (password.length < 6) return res.status(400).json({ error: 'password_short' });
   if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return res.status(409).json({ error: 'email_taken' });
-  const info = db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)')
-    .run(name, email, bcrypt.hashSync(password, 10));
+  const role = ['student', 'teacher'].includes(req.body.role) ? req.body.role : 'student';
+  const childEmail = role === 'teacher' ? str(req.body.student_email, 200).toLowerCase() : '';
+  if (childEmail) {
+    if (childEmail === email) return res.status(400).json({ error: 'not_student' });
+    const s = db.prepare('SELECT role FROM users WHERE email = ?').get(childEmail);
+    if (!s) return res.status(404).json({ error: 'student_not_found' });
+    if (s.role !== 'student') return res.status(400).json({ error: 'not_student' });
+  }
+  const info = db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
+    .run(name, email, bcrypt.hashSync(password, 10), role);
+  let link = null;
+  if (childEmail) link = portalApi.createLink(info.lastInsertRowid, childEmail);
   const token = newToken();
   db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, info.lastInsertRowid);
   setSession(res, token);
-  res.json({ ok: true });
+  res.json({ ok: true, role, link });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -297,10 +308,12 @@ app.post('/api/auth/login', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   if (!u || !bcrypt.compareSync(password, u.password_hash)) return res.status(401).json({ error: 'invalid_credentials' });
   if (u.blocked) return res.status(403).json({ error: 'blocked' });
+  // Har bir portal o'z hisob turiga ega: noto'g'ri tabdan kirilsa, ogohlantiramiz
+  if (['student', 'teacher'].includes(req.body.role) && req.body.role !== u.role) return res.status(409).json({ error: 'wrong_role', role: u.role });
   const token = newToken();
   db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, u.id);
   setSession(res, token);
-  res.json({ ok: true });
+  res.json({ ok: true, role: u.role });
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -401,6 +414,7 @@ app.get('/api/materials', (req, res) => {
   const grade = intOrNull(req.query.grade);
   if (grade) { where.push('grade = ?'); params.push(grade); }
   if (req.query.type && ['pdf', 'doc', 'docx'].includes(req.query.type)) { where.push('file_type = ?'); params.push(req.query.type); }
+  where.push("audience IN ('all','students')");
   const sql = 'SELECT * FROM materials' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC';
   res.json(db.prepare(sql).all(...params));
 });
@@ -467,10 +481,16 @@ app.get('/api/admin/stats', requireAdmin, (req, res) => {
     lessons: one('SELECT COUNT(*) c FROM lessons'),
     materials: one('SELECT COUNT(*) c FROM materials'),
     games: one('SELECT COUNT(*) c FROM games'),
+    students: one("SELECT COUNT(*) c FROM users WHERE role = 'student'"),
+    teachers: one("SELECT COUNT(*) c FROM users WHERE role = 'teacher'"),
+    vacancies: one('SELECT COUNT(*) c FROM vacancies'),
+    applications_new: one("SELECT COUNT(*) c FROM applications WHERE status = 'new'"),
+    certificates: one('SELECT COUNT(*) c FROM certificates'),
+    notes_new: one("SELECT COUNT(*) c FROM notes WHERE status = 'new'"),
     downloads: db.prepare('SELECT COALESCE(SUM(downloads),0) c FROM materials').get().c,
     avg_progress: db.prepare('SELECT COALESCE(ROUND(AVG(percent)),0) c FROM progress').get().c,
     storage_bytes: dirSize(UPLOAD_DIR),
-    recent_users: db.prepare('SELECT id, name, email, created_at FROM users ORDER BY id DESC LIMIT 5').all()
+    recent_users: db.prepare('SELECT id, name, email, role, created_at FROM users ORDER BY id DESC LIMIT 5').all()
   });
 });
 
@@ -566,15 +586,18 @@ app.delete('/api/admin/lessons/:id', requireAdmin, (req, res) => {
 });
 
 // --- O'quv qo'llanmalar (faqat PDF, DOC, DOCX)
+// Auditoriya: all (hamma), students (o'quvchilar), teachers (o'qituvchilar)
+const audienceOf = (a) => ['all', 'students', 'teachers'].includes(a) ? a : 'all';
+app.get('/api/admin/materials', requireAdmin, (req, res) => res.json(db.prepare('SELECT * FROM materials ORDER BY created_at DESC').all()));
 app.post('/api/admin/materials', requireAdmin, handleUpload(uploadMaterial.single('file')), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'file_required' });
   const f = i18nFields(req.body);
   if (!f.title_uz) { removeUpload('materials/' + req.file.filename); return res.status(400).json({ error: 'title_required' }); }
   const ext = path.extname(req.file.originalname).toLowerCase().slice(1);
-  const info = db.prepare(`INSERT INTO materials (title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, grade, subject, file, file_name, file_size, file_type)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const info = db.prepare(`INSERT INTO materials (title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, grade, subject, file, file_name, file_size, file_type, audience)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, intOrNull(req.body.grade), str(req.body.subject, 100),
-      'materials/' + req.file.filename, req.file.originalname.slice(0, 200), req.file.size, ext);
+      'materials/' + req.file.filename, req.file.originalname.slice(0, 200), req.file.size, ext, audienceOf(req.body.audience));
   res.json({ id: info.lastInsertRowid });
 });
 
@@ -583,8 +606,8 @@ app.put('/api/admin/materials/:id', requireAdmin, (req, res) => {
   if (!m) return res.status(404).json({ error: 'not_found' });
   const f = i18nFields(req.body);
   if (!f.title_uz) return res.status(400).json({ error: 'title_required' });
-  db.prepare('UPDATE materials SET title_uz=?, title_ru=?, title_en=?, desc_uz=?, desc_ru=?, desc_en=?, grade=?, subject=? WHERE id=?')
-    .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, intOrNull(req.body.grade), str(req.body.subject, 100), m.id);
+  db.prepare('UPDATE materials SET title_uz=?, title_ru=?, title_en=?, desc_uz=?, desc_ru=?, desc_en=?, grade=?, subject=?, audience=? WHERE id=?')
+    .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, intOrNull(req.body.grade), str(req.body.subject, 100), audienceOf(req.body.audience), m.id);
   res.json({ ok: true });
 });
 
@@ -622,7 +645,8 @@ app.delete('/api/admin/games/:id', requireAdmin, (req, res) => {
 
 // --- Foydalanuvchilar va progress nazorati
 app.get('/api/admin/users', requireAdmin, (req, res) => {
-  res.json(db.prepare(`SELECT u.id, u.name, u.email, u.blocked, u.created_at,
+  res.json(db.prepare(`SELECT u.id, u.name, u.email, u.role, u.blocked, u.created_at,
+      (SELECT COUNT(*) FROM links k WHERE (k.observer_id = u.id OR k.student_id = u.id) AND k.status = 'approved') links,
       (SELECT COUNT(*) FROM progress p WHERE p.user_id = u.id) lessons_started,
       (SELECT COALESCE(ROUND(AVG(percent)),0) FROM progress p WHERE p.user_id = u.id) avg_percent
     FROM users u ORDER BY u.id DESC`).all());
@@ -645,6 +669,11 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
   db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
   res.json({ ok: true });
 });
+
+// ---------------------------------------------------------------------------
+// Rollar, karyera, sertifikatlar (portal.js)
+// ---------------------------------------------------------------------------
+portalApi = require('./portal')(app, db, { str, intOrNull, requireUser, requireAdmin, courseProgress });
 
 // ---------------------------------------------------------------------------
 // Statik fayllar
