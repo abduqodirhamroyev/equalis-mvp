@@ -22,7 +22,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Abduqodir30062005';
 
 const MB = 1024 * 1024;
 const LIMITS = {
-  video: 500 * MB,     // videodarslar: 500 MB gacha
+  video: 150 * MB,     // videodarslar: 150 MB gacha
   material: 100 * MB,  // o'quv qo'llanmalar
   image: 10 * MB,      // muqova rasmlari
   game: 50 * MB        // HTML o'yin fayli
@@ -497,7 +497,7 @@ app.delete('/api/admin/courses/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// --- Videodarslar (500 MB gacha)
+// --- Videodarslar (150 MB gacha)
 app.get('/api/admin/courses/:id/lessons', requireAdmin, (req, res) => {
   res.json(db.prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY position, id').all(req.params.id));
 });

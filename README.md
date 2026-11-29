@@ -29,7 +29,7 @@ Parolni admin panel → **Sozlamalar** bo'limidan o'zgartirish mumkin. Serverda 
 - **Qiziqarli o'yinlar** — tashqi `https://` havola yoki yuklangan `.html` o'yin (xavfsiz sandbox iframe).
 - **Progress** — video 100 bo'lakka bo'linadi; o'quvchi haqiqatda ko'rgan qismlar belgilanadi (oldinga sakrash hisoblanmaydi).
   Har bir dars va butun kurs necha foiz yakunlangani ko'rsatiladi, ko'rish to'xtagan joydan davom etadi.
-- **Admin panel** — statistika, kurs/dars yaratish va tahrirlash, 500 MB gacha videodars yuklash (progress ko'rsatkichi bilan),
+- **Admin panel** — statistika, kurs/dars yaratish va tahrirlash, 150 MB gacha videodars yuklash (progress ko'rsatkichi bilan),
   qo'llanma va o'yin yuklash, foydalanuvchilarni ko'rish/bloklash/o'chirish, har bir o'quvchining progressi, parolni o'zgartirish.
 - **Qulaylik** — shrift o'lchami, yuqori kontrast, tinch rejim (animatsiyasiz), klaviatura bilan boshqaruv.
 
@@ -41,12 +41,12 @@ Barcha ma'lumotlar `data/` papkasida: `equalis.db` (SQLite) va `uploads/` (video
 Zaxira nusxa uchun shu papkani saqlang. Boshqa joyda saqlash: `DATA_DIR=/yo'l npm start`.
 
 ## Joylashtirish (deploy)
-Netlify kabi statik/serverless xostinglar 500 MB fayl yuklash va doimiy diskni qo'llab-quvvatlamaydi.
+Netlify kabi statik/serverless xostinglar katta fayl yuklash va doimiy diskni qo'llab-quvvatlamaydi.
 Doimiy diskli Node.js server kerak: VPS (masalan, Ubuntu + PM2 + Nginx), Render (Persistent Disk), Railway (Volume).
 
 Nginx ishlatilsa, katta videolar uchun:
 ```
-client_max_body_size 510M;
+client_max_body_size 160M;
 proxy_request_buffering off;
 ```
 Ishlab chiqarishda `NODE_ENV=production` va HTTPS bilan ishga tushiring (cookie `secure` bo'ladi).
