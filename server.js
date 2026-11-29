@@ -125,6 +125,30 @@ CREATE TABLE IF NOT EXISTS progress (
   }
 })();
 
+// Eski bazalar uchun migratsiya: YouTube darslari ustuni
+if (!db.prepare("SELECT 1 FROM pragma_table_info('lessons') WHERE name = 'youtube_id'").get()) {
+  db.exec('ALTER TABLE lessons ADD COLUMN youtube_id TEXT');
+}
+
+// YouTube havolasidan video ID ni ajratib olish (watch, youtu.be, shorts, embed, live)
+function youtubeId(input) {
+  const s = String(input || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  let u;
+  try { u = new URL(s); } catch (e) { return null; }
+  const host = u.hostname.replace(/^www\.|^m\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (['youtube.com', 'youtube-nocookie.com', 'music.youtube.com'].includes(host)) {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else {
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
+      if (m) id = m[1];
+    }
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
 const SEGMENTS = 100; // video 100 ta bo'lakka bo'linadi — har bir bo'lak 1%
 
 // ---------------------------------------------------------------------------
@@ -325,7 +349,7 @@ app.get('/api/grades', (req, res) => {
 app.get('/api/courses/:id', (req, res) => {
   const c = db.prepare('SELECT * FROM courses WHERE id = ? AND published = 1').get(req.params.id);
   if (!c) return res.status(404).json({ error: 'not_found' });
-  const lessons = db.prepare('SELECT id, course_id, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, video_size, position FROM lessons WHERE course_id = ? ORDER BY position, id').all(c.id);
+  const lessons = db.prepare('SELECT id, course_id, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, video_size, youtube_id, position FROM lessons WHERE course_id = ? ORDER BY position, id').all(c.id);
   const prog = req.user ? db.prepare('SELECT lesson_id, percent, last_position FROM progress WHERE user_id = ?').all(req.user.id) : [];
   const map = Object.fromEntries(prog.map(p => [p.lesson_id, p]));
   res.json({
@@ -340,7 +364,7 @@ app.get('/api/lessons/:id', (req, res) => {
   if (!l) return res.status(404).json({ error: 'not_found' });
   let p = null;
   if (req.user) p = db.prepare('SELECT segments, percent, last_position FROM progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id);
-  res.json({ ...l, video_url: '/media/' + l.video, progress: p || { segments: '0'.repeat(SEGMENTS), percent: 0, last_position: 0 } });
+  res.json({ ...l, video_url: l.youtube_id ? null : '/media/' + l.video, progress: p || { segments: '0'.repeat(SEGMENTS), percent: 0, last_position: 0 } });
 });
 
 // Progressni saqlash: mijoz ko'rilgan bo'laklar qatorini yuboradi ("0101..."),
@@ -502,16 +526,23 @@ app.get('/api/admin/courses/:id/lessons', requireAdmin, (req, res) => {
   res.json(db.prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY position, id').all(req.params.id));
 });
 
+// Dars manbai: yuklangan video fayl YOKI YouTube havolasi
 app.post('/api/admin/courses/:id/lessons', requireAdmin, handleUpload(uploadVideo.single('video')), (req, res) => {
+  const cleanup = () => { if (req.file) removeUpload('videos/' + req.file.filename); };
   const c = db.prepare('SELECT * FROM courses WHERE id = ?').get(req.params.id);
-  if (!c) { if (req.file) removeUpload('videos/' + req.file.filename); return res.status(404).json({ error: 'not_found' }); }
-  if (!req.file) return res.status(400).json({ error: 'video_required' });
+  if (!c) { cleanup(); return res.status(404).json({ error: 'not_found' }); }
   const f = i18nFields(req.body);
-  if (!f.title_uz) { removeUpload('videos/' + req.file.filename); return res.status(400).json({ error: 'title_required' }); }
+  if (!f.title_uz) { cleanup(); return res.status(400).json({ error: 'title_required' }); }
+  const ytRaw = str(req.body.youtube_url, 500);
+  const ytId = ytRaw ? youtubeId(ytRaw) : null;
+  if (ytRaw && !ytId) { cleanup(); return res.status(400).json({ error: 'bad_youtube_url' }); }
+  if (!req.file && !ytId) return res.status(400).json({ error: 'video_required' });
+  if (req.file && ytId) { cleanup(); return res.status(400).json({ error: 'one_source_only' }); }
   const pos = db.prepare('SELECT COALESCE(MAX(position), 0) + 1 p FROM lessons WHERE course_id = ?').get(c.id).p;
-  const info = db.prepare(`INSERT INTO lessons (course_id, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, video, video_size, position)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(c.id, f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, 'videos/' + req.file.filename, req.file.size, pos);
+  const info = db.prepare(`INSERT INTO lessons (course_id, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, video, video_size, youtube_id, position)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(c.id, f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en,
+      req.file ? 'videos/' + req.file.filename : '', req.file ? req.file.size : 0, ytId, pos);
   res.json({ id: info.lastInsertRowid });
 });
 

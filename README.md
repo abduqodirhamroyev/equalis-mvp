@@ -27,6 +27,7 @@ Parolni admin panel → **Sozlamalar** bo'limidan o'zgartirish mumkin. Serverda 
 - **IT / Texnologiya** — amaliy kurslar.
 - **O'quv qo'llanmalar** — faqat `.pdf`, `.doc`, `.docx` (100 MB gacha), yuklab olishlar soni hisoblanadi.
 - **Qiziqarli o'yinlar** — tashqi `https://` havola yoki yuklangan `.html` o'yin (xavfsiz sandbox iframe).
+- **YouTube darslari** — videodars sifatida YouTube havolasini qo'yish mumkin: video saytning o'zida ochiladi, progress ham hisoblanadi.
 - **Progress** — video 100 bo'lakka bo'linadi; o'quvchi haqiqatda ko'rgan qismlar belgilanadi (oldinga sakrash hisoblanmaydi).
   Har bir dars va butun kurs necha foiz yakunlangani ko'rsatiladi, ko'rish to'xtagan joydan davom etadi.
 - **Admin panel** — statistika, kurs/dars yaratish va tahrirlash, 150 MB gacha videodars yuklash (progress ko'rsatkichi bilan),
