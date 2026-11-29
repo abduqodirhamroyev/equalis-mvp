@@ -182,7 +182,7 @@ section.alt { background: #fff; border-top: 1px solid var(--line); border-bottom
 .file-badge { width: 56px; height: 66px; flex: none; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: .85rem; text-transform: uppercase; background: var(--coral); }
 .file-badge.doc, .file-badge.docx { background: #2F6BCB; }
 .mat-card .body { flex: 1; min-width: 0; }
-.game-frame { width: 100%; aspect-ratio: 16/10; border: 0; border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); }
+.game-frame { width: 100%; min-height: 760px; aspect-ratio: 16/10; border: 0; border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); }
 
 /* ---------- Forms ---------- */
 .auth-box { max-width: 460px; margin: 56px auto; }
