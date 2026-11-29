@@ -98,7 +98,7 @@
         ${k(s.users, "Ro'yxatdan o'tganlar")}${k(s.active_learners, "Faol o'quvchilar")}${k(s.courses, 'Kurslar')}${k(s.lessons, 'Videodarslar')}
         ${k(s.materials, "O'quv qo'llanmalar")}${k(s.games, "O'yinlar")}${k(s.downloads, 'Yuklab olishlar')}${k(s.avg_progress + '%', "O'rtacha progress")}
         ${k(s.students, "O'quvchilar")}${k(s.teachers, "O'qituvchilar")}${k(s.certificates, 'Sertifikatlar')}
-        ${k(s.vacancies, 'Vakansiyalar')}${k(s.applications_new, 'Yangi arizalar')}${k(s.notes_new, 'Yangi takliflar')}
+        ${k(s.assignments, 'Vazifalar')}${k(s.vacancies, 'Vakansiyalar')}${k(s.applications_new, 'Yangi arizalar')}${k(s.notes_new, 'Yangi takliflar')}
       </div>
       <div class="panel"><h2>Xotira</h2><p>Yuklangan fayllar umumiy hajmi: <b>${fmtSize(s.storage_bytes)}</b></p></div>
       <div class="panel"><h2>So'nggi ro'yxatdan o'tganlar</h2>

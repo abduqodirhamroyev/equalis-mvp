@@ -138,5 +138,15 @@
     </tbody></table></div>` : `<p class="hint">Hozircha sertifikatlar berilmagan.</p>`}</div>`;
   }
 
-  window.ADMIN_EXT = { careers, apps, quiz, notes, certs };
+  async function tasks() {
+    const list = await api('/api/admin/assignments');
+    const TS = { open: 'Bajarilmoqda', submitted: 'Topshirildi', returned: 'Qayta ishlashga', accepted: 'Qabul qilindi' };
+    const size = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
+    main.innerHTML = `<h1>Vazifalar</h1><p class="hint">O'qituvchilar bergan vazifalar umumiy ko'rinishi. Yozishmalar mazmuni maxfiy — faqat o'qituvchi va o'quvchiga ko'rinadi.</p>
+      <div class="panel">${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vazifa</th><th>O'qituvchi</th><th>O'quvchi</th><th>Holat</th><th>Baho</th><th>Xabarlar</th><th>Fayllar hajmi</th><th>Sana</th></tr></thead><tbody>
+        ${list.map(a => `<tr><td><b>${esc(a.title)}</b></td><td>${esc(a.teacher)}</td><td>${esc(a.student)}</td><td>${TS[a.status] || a.status}</td><td>${a.grade ?? '—'}</td><td>${a.messages}</td><td>${size(a.bytes)}</td><td>${fmtDate(a.created_at)}</td></tr>`).join('')}
+      </tbody></table></div>` : `<p class="hint">Hozircha vazifalar yo'q.</p>`}</div>`;
+  }
+
+  window.ADMIN_EXT = { careers, apps, quiz, notes, certs, tasks };
 })();

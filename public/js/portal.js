@@ -86,6 +86,7 @@
       <section><h2>${esc(t('my_courses'))}</h2>
         ${o.courses.length ? `<div class="grid g3">${o.courses.map(E.courseCard).join('')}</div>` : `<div class="empty">${E.IC.box}<p>${esc(t('profile_empty'))}</p><a class="btn btn-primary" href="#/school">${esc(t('hero_cta'))}</a></div>`}
       </section>
+      <section id="tasksSec"></section>
       <section><h2>${esc(t('my_certificates'))}</h2>
         ${o.certificates.length ? `<div class="grid g3">${o.certificates.map(certCard).join('')}</div>` : `<p class="meta">${esc(t('no_certs'))}</p>`}
       </section>
@@ -100,6 +101,7 @@
         </section>
       </div>
     </div>`;
+    if (window.EQ_TASKS) window.EQ_TASKS.mount($('#tasksSec'), 'student', []);
     main().querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = async () => {
       await api('/api/me/link-requests/' + (b.dataset.ok || b.dataset.no), { method: 'POST', body: JSON.stringify({ approve: !!b.dataset.ok }) });
       studentDash(me);
@@ -151,6 +153,7 @@
         <thead><tr><th>${esc(t('student_label'))}</th><th>${esc(t('courses_count'))}</th><th>${esc(t('completed_courses'))}</th><th>${esc(t('lessons_done'))}</th><th>${esc(t('certificates'))}</th><th>${esc(t('progress_label'))}</th><th>${esc(t('last_active'))}</th></tr></thead>
         <tbody>${approved.map(k => `<tr><td><a href="#/child/${k.student_id}">${esc(k.name)}</a></td><td>${k.courses}</td><td>${k.completedCourses}</td><td>${k.lessonsDone}</td><td>${k.certificates}</td>
           <td style="min-width:140px"><div class="progress"><span style="width:${k.avgProgress}%"></span></div> ${k.avgProgress}%</td><td>${fmtDate(k.lastActive)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      <section id="tasksSec"></section>
       <div class="grid g2">
         <section class="panel-s"><h2>${esc(t('submit_proposal'))} / ${esc(t('support_note'))}</h2>
           <form id="noteForm" novalidate>
@@ -169,6 +172,7 @@
       </div>
       <section><h2>${esc(t('teaching_materials'))}</h2>${resourceList(res)}</section>
     </div>`;
+    if (window.EQ_TASKS) window.EQ_TASKS.mount($('#tasksSec'), 'teacher', approved);
     bindLinkForm(() => teacherDash(me));
     main().querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { await api('/api/links/' + b.dataset.rm, { method: 'DELETE' }); teacherDash(me); });
     $('#n_kind').onchange = (e) => { $('#n_for').hidden = e.target.value !== 'note'; };
