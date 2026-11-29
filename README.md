@@ -1,0 +1,52 @@
+# Equalis — inklyuziv ta'lim platformasi (MVP)
+
+Inklyuziv yoshlar uchun ta'lim platformasi: maktab darslari (1–11-sinflar), IT / Texnologiya darslari,
+o'quv qo'llanmalar (PDF, DOC, DOCX) va qiziqarli o'yinlar. 3 tilda (o'zbek, rus, ingliz), shrift — Times New Roman.
+
+## Ishga tushirish
+Node.js 18+ kerak.
+
+```bash
+npm install
+npm start
+```
+
+- Sayt: http://localhost:3000
+- Admin panel: http://localhost:3000/admin
+
+## Admin hisobi
+Birinchi ishga tushirishda admin hisobi yaratiladi (parol bazada faqat hash ko'rinishida saqlanadi):
+- Login: `Abduqodir`
+- Parol: `Abduqodir30062005`
+
+Parolni admin panel → **Sozlamalar** bo'limidan o'zgartirish mumkin. Serverda muhit o'zgaruvchilari orqali ham berish mumkin:
+`ADMIN_LOGIN`, `ADMIN_PASSWORD` (berilsa, har ishga tushishda shu qiymatga yangilanadi).
+
+## Imkoniyatlar
+- **Maktab darslari** — sinflar kesimida (1–11), har bir kursda videodarslar.
+- **IT / Texnologiya** — amaliy kurslar.
+- **O'quv qo'llanmalar** — faqat `.pdf`, `.doc`, `.docx` (100 MB gacha), yuklab olishlar soni hisoblanadi.
+- **Qiziqarli o'yinlar** — tashqi `https://` havola yoki yuklangan `.html` o'yin (xavfsiz sandbox iframe).
+- **Progress** — video 100 bo'lakka bo'linadi; o'quvchi haqiqatda ko'rgan qismlar belgilanadi (oldinga sakrash hisoblanmaydi).
+  Har bir dars va butun kurs necha foiz yakunlangani ko'rsatiladi, ko'rish to'xtagan joydan davom etadi.
+- **Admin panel** — statistika, kurs/dars yaratish va tahrirlash, 500 MB gacha videodars yuklash (progress ko'rsatkichi bilan),
+  qo'llanma va o'yin yuklash, foydalanuvchilarni ko'rish/bloklash/o'chirish, har bir o'quvchining progressi, parolni o'zgartirish.
+- **Qulaylik** — shrift o'lchami, yuqori kontrast, tinch rejim (animatsiyasiz), klaviatura bilan boshqaruv.
+
+Saytda hech qanday soxta hisob, demo kurs yoki to'qima statistika yo'q — barcha kontent admin panel orqali qo'shiladi,
+bosh sahifadagi raqamlar faqat bazadagi haqiqiy ma'lumotdan olinadi.
+
+## Ma'lumotlar
+Barcha ma'lumotlar `data/` papkasida: `equalis.db` (SQLite) va `uploads/` (videolar, qo'llanmalar, rasmlar, o'yinlar).
+Zaxira nusxa uchun shu papkani saqlang. Boshqa joyda saqlash: `DATA_DIR=/yo'l npm start`.
+
+## Joylashtirish (deploy)
+Netlify kabi statik/serverless xostinglar 500 MB fayl yuklash va doimiy diskni qo'llab-quvvatlamaydi.
+Doimiy diskli Node.js server kerak: VPS (masalan, Ubuntu + PM2 + Nginx), Render (Persistent Disk), Railway (Volume).
+
+Nginx ishlatilsa, katta videolar uchun:
+```
+client_max_body_size 510M;
+proxy_request_buffering off;
+```
+Ishlab chiqarishda `NODE_ENV=production` va HTTPS bilan ishga tushiring (cookie `secure` bo'ladi).

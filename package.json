@@ -1,0 +1,20 @@
+{
+  "name": "equalis",
+  "version": "0.1.0",
+  "description": "Equalis — inklyuziv ta‘lim platformasi (MVP)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}

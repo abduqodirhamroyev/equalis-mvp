@@ -1,0 +1,642 @@
+// Equalis — inklyuziv ta'lim platformasi (MVP)
+// Node.js + Express + SQLite (better-sqlite3)
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const express = require('express');
+const multer = require('multer');
+const Database = require('better-sqlite3');
+const bcrypt = require('bcryptjs');
+const cookieParser = require('cookie-parser');
+
+// ---------------------------------------------------------------------------
+// Sozlamalar
+// ---------------------------------------------------------------------------
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const ADMIN_LOGIN = process.env.ADMIN_LOGIN || 'Abduqodir';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Abduqodir30062005';
+
+const MB = 1024 * 1024;
+const LIMITS = {
+  video: 500 * MB,     // videodarslar: 500 MB gacha
+  material: 100 * MB,  // o'quv qo'llanmalar
+  image: 10 * MB,      // muqova rasmlari
+  game: 50 * MB        // HTML o'yin fayli
+};
+
+for (const sub of ['videos', 'materials', 'covers', 'games', 'tmp']) {
+  fs.mkdirSync(path.join(UPLOAD_DIR, sub), { recursive: true });
+}
+
+// ---------------------------------------------------------------------------
+// Ma'lumotlar bazasi
+// ---------------------------------------------------------------------------
+const db = new Database(path.join(DATA_DIR, 'equalis.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  blocked INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS admin (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  login TEXT NOT NULL,
+  password_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS courses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  category TEXT NOT NULL CHECK (category IN ('school','it')),
+  grade INTEGER,
+  subject TEXT,
+  title_uz TEXT NOT NULL, title_ru TEXT, title_en TEXT,
+  desc_uz TEXT, desc_ru TEXT, desc_en TEXT,
+  cover TEXT,
+  published INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS lessons (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  title_uz TEXT NOT NULL, title_ru TEXT, title_en TEXT,
+  desc_uz TEXT, desc_ru TEXT, desc_en TEXT,
+  video TEXT NOT NULL,
+  video_size INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS materials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title_uz TEXT NOT NULL, title_ru TEXT, title_en TEXT,
+  desc_uz TEXT, desc_ru TEXT, desc_en TEXT,
+  grade INTEGER,
+  subject TEXT,
+  file TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  file_size INTEGER NOT NULL DEFAULT 0,
+  file_type TEXT NOT NULL,
+  downloads INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS games (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title_uz TEXT NOT NULL, title_ru TEXT, title_en TEXT,
+  desc_uz TEXT, desc_ru TEXT, desc_en TEXT,
+  url TEXT,
+  file TEXT,
+  cover TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS progress (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  segments TEXT NOT NULL,
+  percent INTEGER NOT NULL DEFAULT 0,
+  last_position REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, lesson_id)
+);
+`);
+
+// Admin hisobini yaratish / yangilash (parol bazada faqat hash ko'rinishida saqlanadi)
+(function ensureAdmin() {
+  const row = db.prepare('SELECT * FROM admin WHERE id = 1').get();
+  if (!row) {
+    db.prepare('INSERT INTO admin (id, login, password_hash) VALUES (1, ?, ?)')
+      .run(ADMIN_LOGIN, bcrypt.hashSync(ADMIN_PASSWORD, 10));
+  } else if (process.env.ADMIN_PASSWORD || process.env.ADMIN_LOGIN) {
+    db.prepare('UPDATE admin SET login = ?, password_hash = ? WHERE id = 1')
+      .run(ADMIN_LOGIN, bcrypt.hashSync(ADMIN_PASSWORD, 10));
+  }
+})();
+
+const SEGMENTS = 100; // video 100 ta bo'lakka bo'linadi — har bir bo'lak 1%
+
+// ---------------------------------------------------------------------------
+// Yordamchi funksiyalar
+// ---------------------------------------------------------------------------
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+app.use((req, res, next) => { if (!req.body) req.body = {}; next(); });
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+
+function newToken() { return crypto.randomBytes(32).toString('hex'); }
+
+function setSession(res, token) {
+  res.cookie('eq_session', token, {
+    httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 3600 * 1000,
+    secure: process.env.NODE_ENV === 'production'
+  });
+}
+
+app.use((req, res, next) => {
+  const token = req.cookies.eq_session;
+  req.user = null; req.isAdmin = false;
+  if (token) {
+    const s = db.prepare('SELECT * FROM sessions WHERE token = ?').get(token);
+    if (s) {
+      if (s.is_admin) req.isAdmin = true;
+      else if (s.user_id) {
+        const u = db.prepare('SELECT id, name, email, blocked, created_at FROM users WHERE id = ?').get(s.user_id);
+        if (u && !u.blocked) req.user = u;
+      }
+    }
+  }
+  next();
+});
+
+const requireUser = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'auth_required' });
+const requireAdmin = (req, res, next) => req.isAdmin ? next() : res.status(401).json({ error: 'admin_required' });
+
+const str = (v, max = 5000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const intOrNull = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
+
+function i18nFields(body) {
+  return {
+    title_uz: str(body.title_uz, 300), title_ru: str(body.title_ru, 300), title_en: str(body.title_en, 300),
+    desc_uz: str(body.desc_uz), desc_ru: str(body.desc_ru), desc_en: str(body.desc_en)
+  };
+}
+
+function removeUpload(rel) {
+  if (!rel) return;
+  const p = path.join(UPLOAD_DIR, rel);
+  if (p.startsWith(UPLOAD_DIR)) fs.rm(p, { force: true }, () => {});
+}
+
+function percentOf(segments) {
+  let c = 0;
+  for (const ch of segments) if (ch === '1') c++;
+  return Math.round((c / SEGMENTS) * 100);
+}
+
+// Login urinishlarini cheklash (oddiy, xotirada)
+const attempts = new Map();
+function rateLimited(key) {
+  const now = Date.now();
+  const a = (attempts.get(key) || []).filter(t => now - t < 15 * 60 * 1000);
+  a.push(now); attempts.set(key, a);
+  return a.length > 10;
+}
+
+// ---------------------------------------------------------------------------
+// Fayl yuklash (multer)
+// ---------------------------------------------------------------------------
+function makeUploader(sub, maxSize, allowedExt) {
+  const storage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, path.join(UPLOAD_DIR, sub)),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, Date.now() + '-' + crypto.randomBytes(6).toString('hex') + ext);
+    }
+  });
+  return multer({
+    storage,
+    limits: { fileSize: maxSize, files: 2 },
+    fileFilter: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      if (file.fieldname === 'cover') {
+        return ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? cb(null, true) : cb(new Error('bad_image_type'));
+      }
+      allowedExt.includes(ext) ? cb(null, true) : cb(new Error('bad_file_type'));
+    }
+  });
+}
+
+// Muqova rasmi har doim "covers" papkasiga ko'chiriladi
+function moveCover(file) {
+  if (!file) return null;
+  const dest = path.join(UPLOAD_DIR, 'covers', path.basename(file.path));
+  if (file.path !== dest) fs.renameSync(file.path, dest);
+  if (file.size > LIMITS.image) { fs.rmSync(dest, { force: true }); throw new Error('image_too_large'); }
+  return 'covers/' + path.basename(dest);
+}
+
+const uploadVideo = makeUploader('videos', LIMITS.video, ['.mp4', '.webm', '.ogg', '.mov', '.m4v']);
+const uploadMaterial = makeUploader('materials', LIMITS.material, ['.pdf', '.doc', '.docx']);
+const uploadGame = makeUploader('games', LIMITS.game, ['.html', '.htm']);
+const uploadCover = makeUploader('covers', LIMITS.image, []);
+
+function handleUpload(mw) {
+  return (req, res, next) => mw(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'file_too_large' });
+    return res.status(400).json({ error: err.message || 'upload_error' });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Autentifikatsiya (o'quvchilar)
+// ---------------------------------------------------------------------------
+app.post('/api/auth/register', (req, res) => {
+  const name = str(req.body.name, 120);
+  const email = str(req.body.email, 200).toLowerCase();
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (name.length < 2) return res.status(400).json({ error: 'name_required' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'email_invalid' });
+  if (password.length < 6) return res.status(400).json({ error: 'password_short' });
+  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return res.status(409).json({ error: 'email_taken' });
+  const info = db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)')
+    .run(name, email, bcrypt.hashSync(password, 10));
+  const token = newToken();
+  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, info.lastInsertRowid);
+  setSession(res, token);
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const email = str(req.body.email, 200).toLowerCase();
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (rateLimited('u:' + req.ip)) return res.status(429).json({ error: 'too_many_attempts' });
+  const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  if (!u || !bcrypt.compareSync(password, u.password_hash)) return res.status(401).json({ error: 'invalid_credentials' });
+  if (u.blocked) return res.status(403).json({ error: 'blocked' });
+  const token = newToken();
+  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, u.id);
+  setSession(res, token);
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  if (req.cookies.eq_session) db.prepare('DELETE FROM sessions WHERE token = ?').run(req.cookies.eq_session);
+  res.clearCookie('eq_session');
+  res.json({ ok: true });
+});
+
+app.get('/api/me', (req, res) => res.json({ user: req.user, isAdmin: req.isAdmin }));
+
+// ---------------------------------------------------------------------------
+// Ommaviy API
+// ---------------------------------------------------------------------------
+app.get('/api/stats', (req, res) => {
+  res.json({
+    courses: db.prepare('SELECT COUNT(*) c FROM courses WHERE published = 1').get().c,
+    lessons: db.prepare('SELECT COUNT(*) c FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.published = 1').get().c,
+    materials: db.prepare('SELECT COUNT(*) c FROM materials').get().c,
+    games: db.prepare('SELECT COUNT(*) c FROM games').get().c
+  });
+});
+
+function courseProgress(userId, courseId) {
+  const total = db.prepare('SELECT COUNT(*) c FROM lessons WHERE course_id = ?').get(courseId).c;
+  if (!userId || !total) return { total, percent: 0, completed: 0 };
+  const rows = db.prepare(`SELECT p.percent FROM progress p JOIN lessons l ON l.id = p.lesson_id
+                           WHERE p.user_id = ? AND l.course_id = ?`).all(userId, courseId);
+  const sum = rows.reduce((a, r) => a + r.percent, 0);
+  return { total, percent: Math.round(sum / total), completed: rows.filter(r => r.percent >= 90).length };
+}
+
+app.get('/api/courses', (req, res) => {
+  const where = ['published = 1']; const params = [];
+  if (['school', 'it'].includes(req.query.category)) { where.push('category = ?'); params.push(req.query.category); }
+  const grade = intOrNull(req.query.grade);
+  if (grade) { where.push('grade = ?'); params.push(grade); }
+  const rows = db.prepare(`SELECT * FROM courses WHERE ${where.join(' AND ')} ORDER BY grade, created_at DESC`).all(...params);
+  res.json(rows.map(c => ({ ...c, progress: courseProgress(req.user && req.user.id, c.id) })));
+});
+
+app.get('/api/grades', (req, res) => {
+  const rows = db.prepare(`SELECT grade, COUNT(*) c FROM courses WHERE category = 'school' AND published = 1 AND grade IS NOT NULL GROUP BY grade`).all();
+  res.json(rows);
+});
+
+app.get('/api/courses/:id', (req, res) => {
+  const c = db.prepare('SELECT * FROM courses WHERE id = ? AND published = 1').get(req.params.id);
+  if (!c) return res.status(404).json({ error: 'not_found' });
+  const lessons = db.prepare('SELECT id, course_id, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, video_size, position FROM lessons WHERE course_id = ? ORDER BY position, id').all(c.id);
+  const prog = req.user ? db.prepare('SELECT lesson_id, percent, last_position FROM progress WHERE user_id = ?').all(req.user.id) : [];
+  const map = Object.fromEntries(prog.map(p => [p.lesson_id, p]));
+  res.json({
+    ...c,
+    progress: courseProgress(req.user && req.user.id, c.id),
+    lessons: lessons.map(l => ({ ...l, percent: map[l.id] ? map[l.id].percent : 0, last_position: map[l.id] ? map[l.id].last_position : 0 }))
+  });
+});
+
+app.get('/api/lessons/:id', (req, res) => {
+  const l = db.prepare(`SELECT l.* FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND (c.published = 1 OR ?)`).get(req.params.id, req.isAdmin ? 1 : 0);
+  if (!l) return res.status(404).json({ error: 'not_found' });
+  let p = null;
+  if (req.user) p = db.prepare('SELECT segments, percent, last_position FROM progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, l.id);
+  res.json({ ...l, video_url: '/media/' + l.video, progress: p || { segments: '0'.repeat(SEGMENTS), percent: 0, last_position: 0 } });
+});
+
+// Progressni saqlash: mijoz ko'rilgan bo'laklar qatorini yuboradi ("0101..."),
+// server uni avvalgisi bilan birlashtiradi (OR), shuning uchun foiz faqat oshadi.
+app.post('/api/progress', requireUser, (req, res) => {
+  const lessonId = intOrNull(req.body.lesson_id);
+  const seg = typeof req.body.segments === 'string' ? req.body.segments : '';
+  const pos = Number(req.body.last_position) || 0;
+  if (!lessonId || !/^[01]+$/.test(seg) || seg.length !== SEGMENTS) return res.status(400).json({ error: 'bad_request' });
+  if (!db.prepare('SELECT 1 FROM lessons WHERE id = ?').get(lessonId)) return res.status(404).json({ error: 'not_found' });
+  const old = db.prepare('SELECT segments FROM progress WHERE user_id = ? AND lesson_id = ?').get(req.user.id, lessonId);
+  let merged = seg;
+  if (old) merged = [...seg].map((ch, i) => (ch === '1' || old.segments[i] === '1') ? '1' : '0').join('');
+  const percent = percentOf(merged);
+  db.prepare(`INSERT INTO progress (user_id, lesson_id, segments, percent, last_position, updated_at)
+              VALUES (?, ?, ?, ?, ?, datetime('now'))
+              ON CONFLICT(user_id, lesson_id) DO UPDATE SET segments = excluded.segments, percent = excluded.percent,
+              last_position = excluded.last_position, updated_at = excluded.updated_at`)
+    .run(req.user.id, lessonId, merged, percent, pos);
+  res.json({ percent });
+});
+
+app.get('/api/me/progress', requireUser, (req, res) => {
+  const courseIds = db.prepare(`SELECT DISTINCT l.course_id id FROM progress p JOIN lessons l ON l.id = p.lesson_id WHERE p.user_id = ?`).all(req.user.id);
+  const courses = courseIds.map(({ id }) => {
+    const c = db.prepare('SELECT * FROM courses WHERE id = ?').get(id);
+    return c ? { ...c, progress: courseProgress(req.user.id, id) } : null;
+  }).filter(Boolean);
+  res.json({ courses });
+});
+
+app.get('/api/materials', (req, res) => {
+  const where = []; const params = [];
+  const grade = intOrNull(req.query.grade);
+  if (grade) { where.push('grade = ?'); params.push(grade); }
+  if (req.query.type && ['pdf', 'doc', 'docx'].includes(req.query.type)) { where.push('file_type = ?'); params.push(req.query.type); }
+  const sql = 'SELECT * FROM materials' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC';
+  res.json(db.prepare(sql).all(...params));
+});
+
+app.get('/api/materials/:id/download', (req, res) => {
+  const m = db.prepare('SELECT * FROM materials WHERE id = ?').get(req.params.id);
+  if (!m) return res.status(404).send('Not found');
+  db.prepare('UPDATE materials SET downloads = downloads + 1 WHERE id = ?').run(m.id);
+  res.download(path.join(UPLOAD_DIR, m.file), m.file_name);
+});
+
+app.get('/api/games', (req, res) => {
+  res.json(db.prepare('SELECT * FROM games ORDER BY created_at DESC').all()
+    .map(g => ({ ...g, play_url: g.file ? '/media/' + g.file : g.url })));
+});
+app.get('/api/games/:id', (req, res) => {
+  const g = db.prepare('SELECT * FROM games WHERE id = ?').get(req.params.id);
+  if (!g) return res.status(404).json({ error: 'not_found' });
+  res.json({ ...g, play_url: g.file ? '/media/' + g.file : g.url });
+});
+
+// ---------------------------------------------------------------------------
+// Admin API
+// ---------------------------------------------------------------------------
+app.post('/api/admin/login', (req, res) => {
+  if (rateLimited('a:' + req.ip)) return res.status(429).json({ error: 'too_many_attempts' });
+  const a = db.prepare('SELECT * FROM admin WHERE id = 1').get();
+  const login = str(req.body.login, 100);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!a || login !== a.login || !bcrypt.compareSync(password, a.password_hash)) {
+    return res.status(401).json({ error: 'invalid_credentials' });
+  }
+  const token = newToken();
+  db.prepare('INSERT INTO sessions (token, is_admin) VALUES (?, 1)').run(token);
+  setSession(res, token);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/password', requireAdmin, (req, res) => {
+  const a = db.prepare('SELECT * FROM admin WHERE id = 1').get();
+  const { current, next } = req.body;
+  if (typeof current !== 'string' || !bcrypt.compareSync(current, a.password_hash)) return res.status(401).json({ error: 'invalid_credentials' });
+  if (typeof next !== 'string' || next.length < 8) return res.status(400).json({ error: 'password_short' });
+  db.prepare('UPDATE admin SET password_hash = ? WHERE id = 1').run(bcrypt.hashSync(next, 10));
+  db.prepare('DELETE FROM sessions WHERE is_admin = 1 AND token != ?').run(req.cookies.eq_session);
+  res.json({ ok: true });
+});
+
+function dirSize(dir) {
+  let total = 0;
+  for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, f.name);
+    total += f.isDirectory() ? dirSize(p) : fs.statSync(p).size;
+  }
+  return total;
+}
+
+app.get('/api/admin/stats', requireAdmin, (req, res) => {
+  const one = (sql) => db.prepare(sql).get().c;
+  res.json({
+    users: one('SELECT COUNT(*) c FROM users'),
+    active_learners: one('SELECT COUNT(DISTINCT user_id) c FROM progress'),
+    courses: one('SELECT COUNT(*) c FROM courses'),
+    lessons: one('SELECT COUNT(*) c FROM lessons'),
+    materials: one('SELECT COUNT(*) c FROM materials'),
+    games: one('SELECT COUNT(*) c FROM games'),
+    downloads: db.prepare('SELECT COALESCE(SUM(downloads),0) c FROM materials').get().c,
+    avg_progress: db.prepare('SELECT COALESCE(ROUND(AVG(percent)),0) c FROM progress').get().c,
+    storage_bytes: dirSize(UPLOAD_DIR),
+    recent_users: db.prepare('SELECT id, name, email, created_at FROM users ORDER BY id DESC LIMIT 5').all()
+  });
+});
+
+// --- Kurslar
+app.get('/api/admin/courses', requireAdmin, (req, res) => {
+  res.json(db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id) lesson_count
+                       FROM courses c ORDER BY c.category, c.grade, c.created_at DESC`).all());
+});
+
+app.post('/api/admin/courses', requireAdmin, handleUpload(uploadCover.single('cover')), (req, res) => {
+  const f = i18nFields(req.body);
+  const category = req.body.category === 'it' ? 'it' : 'school';
+  const grade = category === 'school' ? intOrNull(req.body.grade) : null;
+  if (!f.title_uz) { if (req.file) removeUpload('covers/' + req.file.filename); return res.status(400).json({ error: 'title_required' }); }
+  if (category === 'school' && !(grade >= 1 && grade <= 11)) { if (req.file) removeUpload('covers/' + req.file.filename); return res.status(400).json({ error: 'grade_required' }); }
+  let cover = null;
+  try { cover = moveCover(req.file); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const info = db.prepare(`INSERT INTO courses (category, grade, subject, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, cover, published)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(category, grade, str(req.body.subject, 100), f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, cover, req.body.published === '0' ? 0 : 1);
+  res.json({ id: info.lastInsertRowid });
+});
+
+app.put('/api/admin/courses/:id', requireAdmin, handleUpload(uploadCover.single('cover')), (req, res) => {
+  const c = db.prepare('SELECT * FROM courses WHERE id = ?').get(req.params.id);
+  if (!c) return res.status(404).json({ error: 'not_found' });
+  const f = i18nFields(req.body);
+  if (!f.title_uz) return res.status(400).json({ error: 'title_required' });
+  const category = req.body.category === 'it' ? 'it' : 'school';
+  const grade = category === 'school' ? intOrNull(req.body.grade) : null;
+  if (category === 'school' && !(grade >= 1 && grade <= 11)) return res.status(400).json({ error: 'grade_required' });
+  let cover = c.cover;
+  if (req.file) {
+    try { cover = moveCover(req.file); } catch (e) { return res.status(400).json({ error: e.message }); }
+    removeUpload(c.cover);
+  }
+  db.prepare(`UPDATE courses SET category=?, grade=?, subject=?, title_uz=?, title_ru=?, title_en=?, desc_uz=?, desc_ru=?, desc_en=?, cover=?, published=? WHERE id=?`)
+    .run(category, grade, str(req.body.subject, 100), f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, cover, req.body.published === '0' ? 0 : 1, c.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/courses/:id', requireAdmin, (req, res) => {
+  const c = db.prepare('SELECT * FROM courses WHERE id = ?').get(req.params.id);
+  if (!c) return res.status(404).json({ error: 'not_found' });
+  for (const l of db.prepare('SELECT video FROM lessons WHERE course_id = ?').all(c.id)) removeUpload(l.video);
+  removeUpload(c.cover);
+  db.prepare('DELETE FROM courses WHERE id = ?').run(c.id);
+  res.json({ ok: true });
+});
+
+// --- Videodarslar (500 MB gacha)
+app.get('/api/admin/courses/:id/lessons', requireAdmin, (req, res) => {
+  res.json(db.prepare('SELECT * FROM lessons WHERE course_id = ? ORDER BY position, id').all(req.params.id));
+});
+
+app.post('/api/admin/courses/:id/lessons', requireAdmin, handleUpload(uploadVideo.single('video')), (req, res) => {
+  const c = db.prepare('SELECT * FROM courses WHERE id = ?').get(req.params.id);
+  if (!c) { if (req.file) removeUpload('videos/' + req.file.filename); return res.status(404).json({ error: 'not_found' }); }
+  if (!req.file) return res.status(400).json({ error: 'video_required' });
+  const f = i18nFields(req.body);
+  if (!f.title_uz) { removeUpload('videos/' + req.file.filename); return res.status(400).json({ error: 'title_required' }); }
+  const pos = db.prepare('SELECT COALESCE(MAX(position), 0) + 1 p FROM lessons WHERE course_id = ?').get(c.id).p;
+  const info = db.prepare(`INSERT INTO lessons (course_id, title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, video, video_size, position)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(c.id, f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, 'videos/' + req.file.filename, req.file.size, pos);
+  res.json({ id: info.lastInsertRowid });
+});
+
+app.put('/api/admin/lessons/:id', requireAdmin, (req, res) => {
+  const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(req.params.id);
+  if (!l) return res.status(404).json({ error: 'not_found' });
+  const f = i18nFields(req.body);
+  if (!f.title_uz) return res.status(400).json({ error: 'title_required' });
+  const pos = intOrNull(req.body.position);
+  db.prepare('UPDATE lessons SET title_uz=?, title_ru=?, title_en=?, desc_uz=?, desc_ru=?, desc_en=?, position=? WHERE id=?')
+    .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, pos == null ? l.position : pos, l.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/lessons/:id', requireAdmin, (req, res) => {
+  const l = db.prepare('SELECT * FROM lessons WHERE id = ?').get(req.params.id);
+  if (!l) return res.status(404).json({ error: 'not_found' });
+  removeUpload(l.video);
+  db.prepare('DELETE FROM lessons WHERE id = ?').run(l.id);
+  res.json({ ok: true });
+});
+
+// --- O'quv qo'llanmalar (faqat PDF, DOC, DOCX)
+app.post('/api/admin/materials', requireAdmin, handleUpload(uploadMaterial.single('file')), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'file_required' });
+  const f = i18nFields(req.body);
+  if (!f.title_uz) { removeUpload('materials/' + req.file.filename); return res.status(400).json({ error: 'title_required' }); }
+  const ext = path.extname(req.file.originalname).toLowerCase().slice(1);
+  const info = db.prepare(`INSERT INTO materials (title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, grade, subject, file, file_name, file_size, file_type)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, intOrNull(req.body.grade), str(req.body.subject, 100),
+      'materials/' + req.file.filename, req.file.originalname.slice(0, 200), req.file.size, ext);
+  res.json({ id: info.lastInsertRowid });
+});
+
+app.put('/api/admin/materials/:id', requireAdmin, (req, res) => {
+  const m = db.prepare('SELECT * FROM materials WHERE id = ?').get(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  const f = i18nFields(req.body);
+  if (!f.title_uz) return res.status(400).json({ error: 'title_required' });
+  db.prepare('UPDATE materials SET title_uz=?, title_ru=?, title_en=?, desc_uz=?, desc_ru=?, desc_en=?, grade=?, subject=? WHERE id=?')
+    .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, intOrNull(req.body.grade), str(req.body.subject, 100), m.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/materials/:id', requireAdmin, (req, res) => {
+  const m = db.prepare('SELECT * FROM materials WHERE id = ?').get(req.params.id);
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  removeUpload(m.file);
+  db.prepare('DELETE FROM materials WHERE id = ?').run(m.id);
+  res.json({ ok: true });
+});
+
+// --- Qiziqarli o'yinlar (havola yoki HTML fayl)
+app.post('/api/admin/games', requireAdmin, handleUpload(uploadGame.fields([{ name: 'file', maxCount: 1 }, { name: 'cover', maxCount: 1 }])), (req, res) => {
+  const file = req.files && req.files.file && req.files.file[0];
+  const coverFile = req.files && req.files.cover && req.files.cover[0];
+  const f = i18nFields(req.body);
+  const url = str(req.body.url, 1000);
+  const cleanup = () => { if (file) removeUpload('games/' + file.filename); if (coverFile) fs.rm(coverFile.path, { force: true }, () => {}); };
+  if (!f.title_uz) { cleanup(); return res.status(400).json({ error: 'title_required' }); }
+  if (!file && !/^https:\/\//i.test(url)) { cleanup(); return res.status(400).json({ error: 'game_source_required' }); }
+  let cover = null;
+  try { cover = moveCover(coverFile); } catch (e) { cleanup(); return res.status(400).json({ error: e.message }); }
+  const info = db.prepare(`INSERT INTO games (title_uz, title_ru, title_en, desc_uz, desc_ru, desc_en, url, file, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(f.title_uz, f.title_ru, f.title_en, f.desc_uz, f.desc_ru, f.desc_en, file ? null : url, file ? 'games/' + file.filename : null, cover);
+  res.json({ id: info.lastInsertRowid });
+});
+
+app.delete('/api/admin/games/:id', requireAdmin, (req, res) => {
+  const g = db.prepare('SELECT * FROM games WHERE id = ?').get(req.params.id);
+  if (!g) return res.status(404).json({ error: 'not_found' });
+  removeUpload(g.file); removeUpload(g.cover);
+  db.prepare('DELETE FROM games WHERE id = ?').run(g.id);
+  res.json({ ok: true });
+});
+
+// --- Foydalanuvchilar va progress nazorati
+app.get('/api/admin/users', requireAdmin, (req, res) => {
+  res.json(db.prepare(`SELECT u.id, u.name, u.email, u.blocked, u.created_at,
+      (SELECT COUNT(*) FROM progress p WHERE p.user_id = u.id) lessons_started,
+      (SELECT COALESCE(ROUND(AVG(percent)),0) FROM progress p WHERE p.user_id = u.id) avg_percent
+    FROM users u ORDER BY u.id DESC`).all());
+});
+
+app.get('/api/admin/users/:id/progress', requireAdmin, (req, res) => {
+  res.json(db.prepare(`SELECT p.percent, p.updated_at, l.title_uz lesson, c.title_uz course
+    FROM progress p JOIN lessons l ON l.id = p.lesson_id JOIN courses c ON c.id = l.course_id
+    WHERE p.user_id = ? ORDER BY p.updated_at DESC`).all(req.params.id));
+});
+
+app.post('/api/admin/users/:id/block', requireAdmin, (req, res) => {
+  const blocked = req.body.blocked ? 1 : 0;
+  db.prepare('UPDATE users SET blocked = ? WHERE id = ?').run(blocked, req.params.id);
+  if (blocked) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+  db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Statik fayllar
+// ---------------------------------------------------------------------------
+// Yuklangan media (video HTTP Range so'rovlari bilan oqim tarzida beriladi)
+app.use('/media', (req, res, next) => {
+  if (req.path.startsWith('/games/')) {
+    // Yuklangan o'yinlar alohida sandbox iframe ichida ishlaydi
+    res.setHeader('Content-Security-Policy', "sandbox allow-scripts allow-pointer-lock");
+  }
+  if (req.path.startsWith('/materials/')) return res.status(403).end(); // faqat /download orqali
+  next();
+}, express.static(UPLOAD_DIR, { maxAge: '7d', fallthrough: false }));
+
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'server_error' });
+});
+
+const server = app.listen(PORT, () => console.log(`Equalis ishga tushdi: http://localhost:${PORT}  (admin: /admin)`));
+server.requestTimeout = 0;   // katta videolarni yuklashda ulanish uzilmasligi uchun
+server.headersTimeout = 120000;
