@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equalis</title>
+<style>
+:root { --indigo:#322E6B; --indigo2:#4A44A0; --soft:#ECEBF7; --amber:#F2A541; --teal:#1F9E8F; --coral:#E5735C; --ink:#1D1B33; --muted:#5D5B75; --bg:#FBFAF7; --line:#E4E2EE; --fs:20px; }
+* { box-sizing:border-box; font-family:"Times New Roman", Times, serif !important; }
+html { font-size:var(--fs); }
+body { margin:0; background:var(--bg); color:var(--ink); line-height:1.45; }
+.wrap { max-width:980px; margin:0 auto; padding:16px; }
+header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:8px; }
+h1 { margin:0; color:var(--indigo); font-size:1.6rem; }
+.tools { display:flex; gap:6px; flex-wrap:wrap; }
+button { cursor:pointer; font-size:1rem; }
+.chip { border:2px solid var(--line); background:#fff; color:var(--ink); border-radius:999px; padding:8px 16px; min-height:44px; }
+.chip[aria-pressed="true"] { background:var(--indigo); color:#fff; border-color:var(--indigo); }
+.howto { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 16px; color:var(--muted); margin:8px 0 14px; }
+.status { display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; margin-bottom:12px; font-size:1.05rem; }
+.stars { color:#A96612; font-weight:700; }
+#fb { min-height:2.2em; font-size:1.25rem; font-weight:700; text-align:center; padding:6px; border-radius:12px; }
+#fb.good { color:#13675d; background:rgba(31,158,143,.12); }
+#fb.try { color:#7a4b0d; background:rgba(242,165,65,.18); }
+.big { display:inline-flex; align-items:center; justify-content:center; min-width:72px; min-height:72px; font-size:2rem; border-radius:18px; border:3px solid var(--line); background:#fff; color:var(--ink); transition:transform .12s, background .2s; }
+.big:hover { transform:translateY(-2px); }
+.big:active { transform:scale(.97); }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:999px; padding:12px 26px; min-height:52px; font-size:1.15rem; font-weight:700; background:var(--indigo); color:#fff; }
+.btn.alt { background:#fff; color:var(--indigo); border:2px solid var(--indigo); }
+.btn.amber { background:var(--amber); color:var(--ink); }
+.btn[disabled] { opacity:.45; cursor:not-allowed; }
+.center { text-align:center; }
+.grid { display:grid; gap:12px; justify-content:center; margin:0 auto; }
+.ok { background:rgba(31,158,143,.18) !important; border-color:var(--teal) !important; }
+.bad { background:rgba(242,165,65,.25) !important; border-color:var(--amber) !important; }
+.row { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
+.panel { background:#fff; border:1px solid var(--line); border-radius:20px; padding:20px; }
+.win { text-align:center; padding:26px; }
+.win .em { font-size:3.5rem; }
+:focus-visible { outline:4px solid var(--amber); outline-offset:3px; }
+.sr { position:absolute; left:-9999px; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+@media (max-width:560px) { .big { min-width:60px; min-height:60px; font-size:1.7rem; } h1 { font-size:1.3rem; } }
+
+.current { font-size:5rem; text-align:center; padding:18px; background:#fff; border:2px solid var(--line); border-radius:24px; width:160px; margin:0 auto 16px; }
+.bins { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+.bin { min-width:150px; min-height:120px; flex-direction:column; font-size:1.1rem; gap:6px; }
+.bin .e { font-size:2.4rem; }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title"></h1>
+    <div class="tools">
+      <div role="group" id="levels" class="tools"></div>
+      <button class="chip" id="soundBtn" aria-pressed="false"></button>
+      <button class="chip" id="fsDown" aria-label="A-">A−</button>
+      <button class="chip" id="fsUp" aria-label="A+">A+</button>
+      <button class="chip" id="restartBtn"></button>
+    </div>
+  </header>
+  <p class="howto" id="howto"></p>
+  <div class="status"><span id="info"></span><span class="stars" id="stars"></span></div>
+  <div id="fb" role="status" aria-live="polite"></div>
+  <main id="game"></main>
+</div>
+<script>
+'use strict';
+const COMMON = {
+  uz: { easy:"Oson", mid:"O'rtacha", hard:"Qiyin", sound:"Ovoz", restart:"Qaytadan", stars:"Yulduzlar", again:"Yana o'ynash", great:["Barakalla!","Zo'r!","Ajoyib!","Juda yaxshi!","Qoyil!"], tryAgain:"Hechqisi yo'q, yana urinib ko'ring", levelLabel:"Daraja" },
+  ru: { easy:"Легко", mid:"Средне", hard:"Сложно", sound:"Звук", restart:"Заново", stars:"Звёзды", again:"Играть ещё", great:["Молодец!","Отлично!","Здорово!","Очень хорошо!","Супер!"], tryAgain:"Ничего страшного, попробуй ещё раз", levelLabel:"Уровень" },
+  en: { easy:"Easy", mid:"Medium", hard:"Hard", sound:"Sound", restart:"Restart", stars:"Stars", again:"Play again", great:["Well done!","Great!","Awesome!","Very good!","Super!"], tryAgain:"That's okay, try again", levelLabel:"Level" }
+};
+const LANG = (() => { const l = new URLSearchParams(location.search).get('lang'); return ['uz','ru','en'].includes(l) ? l : 'uz'; })();
+document.documentElement.lang = LANG;
+let STR = {};
+const T = (k) => (STR[LANG] && STR[LANG][k] !== undefined ? STR[LANG][k] : (COMMON[LANG][k] !== undefined ? COMMON[LANG][k] : (STR.uz && STR.uz[k]) || k));
+const $ = (s, el = document) => el.querySelector(s);
+const game = $('#game');
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+let level = 0, stars = 0, soundOn = false, fs = 20, actx = null, timers = [];
+const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
+const every = (fn, ms) => { const id = setInterval(fn, ms); timers.push(id); return id; };
+const clearTimers = () => { timers.forEach(id => { clearTimeout(id); clearInterval(id); }); timers = []; };
+function tone(freq, dur = 0.15) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = freq; g.gain.value = 0.08;
+    o.connect(g); g.connect(actx.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+function good(msg) { const fb = $('#fb'); fb.className = 'good'; fb.textContent = msg || pick(T('great')); tone(660); tone(880, .25); }
+function soft(msg) { const fb = $('#fb'); fb.className = 'try'; fb.textContent = msg || T('tryAgain'); tone(300, .2); }
+function say(msg) { const fb = $('#fb'); fb.className = ''; fb.textContent = msg || ''; }
+function addStar(n = 1) { stars += n; $('#stars').textContent = '⭐ ' + T('stars') + ': ' + stars; }
+function info(t) { $('#info').textContent = t || ''; }
+function winScreen(msg, emoji = '🏆') {
+  clearTimers();
+  game.innerHTML = `<div class="panel win"><div class="em" aria-hidden="true">${emoji}</div><h2>${msg}</h2><button class="btn" id="againBtn">${T('again')}</button></div>`;
+  $('#againBtn').onclick = () => restart(); $('#againBtn').focus();
+  tone(523); setTimeout(() => tone(659), 150); setTimeout(() => tone(784, .3), 300);
+}
+function restart() { clearTimers(); say(''); info(''); start(level); }
+function setupUI() {
+  document.title = T('title') + ' — Equalis';
+  $('#title').textContent = T('title');
+  $('#howto').textContent = T('howto');
+  $('#soundBtn').textContent = '🔈 ' + T('sound');
+  $('#restartBtn').textContent = '↻ ' + T('restart');
+  const lv = $('#levels'); lv.setAttribute('aria-label', T('levelLabel'));
+  lv.innerHTML = ['easy','mid','hard'].map((k, i) => `<button class="chip" data-l="${i}" aria-pressed="${i === level}">${T(k)}</button>`).join('');
+  lv.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { level = +b.dataset.l; lv.querySelectorAll('[data-l]').forEach(x => x.setAttribute('aria-pressed', x === b)); restart(); });
+  $('#soundBtn').onclick = () => { soundOn = !soundOn; $('#soundBtn').setAttribute('aria-pressed', soundOn); $('#soundBtn').textContent = (soundOn ? '🔊 ' : '🔈 ') + T('sound'); };
+  $('#fsUp').onclick = () => { fs = Math.min(30, fs + 2); document.documentElement.style.setProperty('--fs', fs + 'px'); };
+  $('#fsDown').onclick = () => { fs = Math.max(14, fs - 2); document.documentElement.style.setProperty('--fs', fs + 'px'); };
+  $('#restartBtn').onclick = restart;
+  addStar(0);
+}
+
+STR = {
+  uz: { title: "Saralab chiq", howto: "Har bir rasmni to'g'ri savatga joylang. Rasmni ko'ring va unga mos savat tugmasini bosing.", fruit: "Mevalar", animal: "Hayvonlar", transport: "Transport", clothes: "Kiyimlar", left: "Qoldi", win: "Hammasi joyida! Siz zo'r saralovchisiz!" },
+  ru: { title: "Разложи по местам", howto: "Положи каждую картинку в правильную корзину. Посмотри на картинку и нажми подходящую корзину.", fruit: "Фрукты", animal: "Животные", transport: "Транспорт", clothes: "Одежда", left: "Осталось", win: "Всё на своих местах! Ты отлично сортируешь!" },
+  en: { title: "Sort it out", howto: "Put each picture in the right basket. Look at the picture and press the matching basket.", fruit: "Fruit", animal: "Animals", transport: "Transport", clothes: "Clothes", left: "Left", win: "Everything is in place! You're a great sorter!" }
+};
+const CATS = {
+  fruit: { e: '🧺', items: ['🍎','🍌','🍇','🍐','🍊','🍓','🍉','🍒'] },
+  animal: { e: '🏡', items: ['🐶','🐱','🐰','🐮','🐴','🐑','🐔','🐻'] },
+  transport: { e: '🛣️', items: ['🚗','🚌','🚲','✈️','🚂','🚕','🛵','🚢'] },
+  clothes: { e: '🚪', items: ['👕','👖','🧦','🧢','👗','🧣','👟','🧤'] }
+};
+function start(lv) {
+  const keys = ['fruit', 'animal', 'transport', 'clothes'].slice(0, [2, 3, 4][lv]);
+  const per = [5, 4, 4][lv];
+  let queue = shuffle(keys.flatMap(k => shuffle(CATS[k].items).slice(0, per).map(e => ({ e, k }))));
+  const total = queue.length;
+  game.innerHTML = `<div class="current" id="cur" aria-live="polite"></div>
+    <div class="bins">${keys.map(k => `<button class="big bin" data-k="${k}"><span class="e" aria-hidden="true">${CATS[k].e}</span>${T(k)}</button>`).join('')}</div>`;
+  const show = () => {
+    if (!queue.length) return winScreen(T('win'), '🧺');
+    $('#cur').textContent = queue[0].e; info(`${T('left')}: ${queue.length}/${total}`);
+  };
+  game.querySelectorAll('.bin').forEach(b => b.onclick = () => {
+    if (!queue.length) return;
+    if (b.dataset.k === queue[0].k) { b.classList.add('ok'); later(() => b.classList.remove('ok'), 400); good(); addStar(); queue.shift(); show(); }
+    else { b.classList.add('bad'); later(() => b.classList.remove('bad'), 600); soft(); }
+  });
+  show();
+}
+
+setupUI();
+start(level);
+</script>
+</body>
+</html>
