@@ -150,6 +150,7 @@ function youtubeId(input) {
 }
 
 let portalApi = null;
+let tasksApi = null;
 const SEGMENTS = 100; // video 100 ta bo'lakka bo'linadi — har bir bo'lak 1%
 
 // ---------------------------------------------------------------------------
@@ -487,6 +488,7 @@ app.get('/api/admin/stats', requireAdmin, (req, res) => {
     applications_new: one("SELECT COUNT(*) c FROM applications WHERE status = 'new'"),
     certificates: one('SELECT COUNT(*) c FROM certificates'),
     notes_new: one("SELECT COUNT(*) c FROM notes WHERE status = 'new'"),
+    assignments: one('SELECT COUNT(*) c FROM assignments'),
     downloads: db.prepare('SELECT COALESCE(SUM(downloads),0) c FROM materials').get().c,
     avg_progress: db.prepare('SELECT COALESCE(ROUND(AVG(percent)),0) c FROM progress').get().c,
     storage_bytes: dirSize(UPLOAD_DIR),
@@ -666,6 +668,7 @@ app.post('/api/admin/users/:id/block', requireAdmin, (req, res) => {
 });
 
 app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+  tasksApi.cleanupUserFiles(+req.params.id);
   db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
   res.json({ ok: true });
 });
@@ -674,6 +677,8 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
 // Rollar, karyera, sertifikatlar (portal.js)
 // ---------------------------------------------------------------------------
 portalApi = require('./portal')(app, db, { str, intOrNull, requireUser, requireAdmin, courseProgress });
+// O'qituvchi ↔ o'quvchi vazifalari va yozishmalar (tasks.js)
+tasksApi = require('./tasks')(app, db, { str, intOrNull, requireUser, requireAdmin, UPLOAD_DIR });
 
 // ---------------------------------------------------------------------------
 // Statik fayllar
@@ -685,6 +690,7 @@ app.use('/media', (req, res, next) => {
     res.setHeader('Content-Security-Policy', "sandbox allow-scripts allow-pointer-lock");
   }
   if (req.path.startsWith('/materials/')) return res.status(403).end(); // faqat /download orqali
+  if (req.path.startsWith('/chat/')) return res.status(403).end(); // yozishma fayllari faqat ishtirokchilarga
   next();
 }, express.static(UPLOAD_DIR, { maxAge: '7d', fallthrough: false }));
 

@@ -44,6 +44,13 @@ bosh sahifadagi raqamlar faqat bazadagi haqiqiy ma'lumotdan olinadi.
 - **Yakuniy test** — admin har bir kurs uchun savollar qo'shadi (o'tish chegarasi 70%). Test bo'lmasa, barcha darslar yakunlangach sertifikat beriladi.
 - Sertifikat haqiqiyligini `/#/certificate/<raqam>` manzili orqali tekshirish mumkin.
 
+## Vazifalar va yozishma
+- O'qituvchi tasdiqlangan o'quvchilariga (bir yoki bir nechtasiga) vazifa beradi: sarlavha, tavsif, muddat.
+- Har bir vazifa ichida Telegram uslubidagi yozishma: matn, ovozli xabar, dumaloq videoxabar (60 soniyagacha), 50 MB gacha fayllar (video, audio, rasm, PDF, Word, PowerPoint, Excel, TXT, ZIP).
+- O'quvchi "Vazifani topshirdim" deb belgilaydi; o'qituvchi baho (0–100) bilan qabul qiladi yoki qayta ishlashga qaytaradi.
+- Fayllar faqat o'sha vazifaning o'qituvchisi va o'quvchisiga ochiladi (admin faqat statistikani ko'radi).
+- Ovoz va videoni yozib olish uchun sayt HTTPS orqali ochilgan bo'lishi kerak (Railway'da shunday).
+
 ## Ma'lumotlar
 Barcha ma'lumotlar `data/` papkasida: `equalis.db` (SQLite) va `uploads/` (videolar, qo'llanmalar, rasmlar, o'yinlar).
 Zaxira nusxa uchun shu papkani saqlang. Boshqa joyda saqlash: `DATA_DIR=/yo'l npm start`.
