@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Equalis — Inklyuziv ta'lim platformasi</title>
+  <meta name="description" content="Equalis — inklyuziv yoshlar uchun maktab darslari, IT kurslari, o'quv qo'llanmalar va rivojlantiruvchi o'yinlar platformasi.">
+  <meta name="theme-color" content="#322E6B">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%23322E6B'/><text x='32' y='45' font-family='Times New Roman' font-size='38' font-weight='700' text-anchor='middle' fill='white'>E</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Asosiy mazmunga o'tish</a>
+
+  <div class="topbar">
+    <div class="container">
+      <div class="a11y-tools" role="group" data-i18n-aria="a11y_title">
+        <button type="button" id="fsDown" data-i18n-aria="a11y_smaller">A−</button>
+        <button type="button" id="fsUp" data-i18n-aria="a11y_bigger">A+</button>
+        <button type="button" id="contrastBtn" aria-pressed="false" data-i18n="a11y_contrast">Yuqori kontrast</button>
+        <button type="button" id="calmBtn" aria-pressed="false" data-i18n="a11y_calm">Tinch rejim</button>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Til / Язык / Language">
+        <button type="button" data-lang="uz">O'zbek</button>
+        <button type="button" data-lang="ru">Русский</button>
+        <button type="button" data-lang="en">English</button>
+      </div>
+    </div>
+  </div>
+
+  <header class="site">
+    <div class="container">
+      <a class="logo" href="#/">
+        <span class="logo-mark" aria-hidden="true">E</span>
+        <span><b>Equalis</b><small data-i18n="brand_tag">Inklyuziv ta'lim platformasi</small></span>
+      </a>
+      <nav class="main" id="mainNav" aria-label="Main">
+        <a href="#/" data-i18n="nav_home" data-route="home">Bosh sahifa</a>
+        <a href="#/school" data-i18n="nav_school" data-route="school">Maktab darslari</a>
+        <a href="#/it" data-i18n="nav_it" data-route="it">IT / Texnologiya</a>
+        <a href="#/materials" data-i18n="nav_materials" data-route="materials">O'quv qo'llanmalar</a>
+        <a href="#/games" data-i18n="nav_games" data-route="games">Qiziqarli o'yinlar</a>
+      </nav>
+      <div class="header-actions" id="authArea"></div>
+      <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mainNav" aria-label="Menu">☰</button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1"></main>
+
+  <footer class="site">
+    <div class="container">
+      <div class="foot-grid">
+        <div>
+          <a class="logo" href="#/"><span class="logo-mark" aria-hidden="true">E</span><span><b>Equalis</b><small data-i18n="brand_tag"></small></span></a>
+          <p style="margin-top:16px;max-width:46ch" data-i18n="footer_about"></p>
+        </div>
+        <div>
+          <h4 data-i18n="footer_sections"></h4>
+          <a href="#/school" data-i18n="nav_school"></a>
+          <a href="#/it" data-i18n="nav_it"></a>
+          <a href="#/materials" data-i18n="nav_materials"></a>
+          <a href="#/games" data-i18n="nav_games"></a>
+        </div>
+        <div>
+          <h4 data-i18n="footer_account"></h4>
+          <a href="#/login" data-i18n="login"></a>
+          <a href="#/register" data-i18n="register"></a>
+          <a href="#/profile" data-i18n="nav_profile"></a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© <span id="year"></span> Equalis. <span data-i18n="footer_rights"></span></span>
+        <a href="#/" id="backTop" data-i18n="back_top">Yuqoriga</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/js/i18n.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

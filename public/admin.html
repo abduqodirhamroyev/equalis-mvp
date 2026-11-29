@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Equalis — Admin panel</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="admin">
+  <div id="loginView" class="admin-login" hidden>
+    <form class="card auth-box" id="adminLoginForm">
+      <a class="logo" href="/"><span class="logo-mark" aria-hidden="true">E</span><span><b>Equalis</b><small>Admin panel</small></span></a>
+      <h1 style="font-size:1.8rem;margin-top:24px">Admin panelga kirish</h1>
+      <div class="error" id="loginErr" role="alert"></div>
+      <div class="field"><label for="a_login">Login</label><input id="a_login" name="login" autocomplete="username" required></div>
+      <div class="field"><label for="a_pass">Parol</label><input id="a_pass" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn btn-primary" style="width:100%">Kirish</button>
+    </form>
+  </div>
+
+  <div id="appView" class="admin-shell" hidden>
+    <aside class="admin-side">
+      <a class="logo" href="/" target="_blank"><span class="logo-mark" aria-hidden="true">E</span><span><b>Equalis</b><small>Admin panel</small></span></a>
+      <nav id="adminNav">
+        <a href="#dashboard">Boshqaruv paneli</a>
+        <a href="#school">Maktab darslari</a>
+        <a href="#it">IT / Texnologiya</a>
+        <a href="#materials">O'quv qo'llanmalar</a>
+        <a href="#games">Qiziqarli o'yinlar</a>
+        <a href="#users">Foydalanuvchilar</a>
+        <a href="#settings">Sozlamalar</a>
+      </nav>
+      <button class="btn btn-light btn-sm" id="adminLogout">Chiqish</button>
+    </aside>
+    <main class="admin-main" id="adminMain"></main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/js/admin.js"></script>
+</body>
+</html>
