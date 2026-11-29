@@ -164,7 +164,7 @@
       <div class="panel"><h2>Videodars yuklash</h2>
         <form id="lessonForm">
           ${langFields()}
-          <div class="field"><label>Video fayl * (MP4, WEBM, OGG, MOV, M4V — 500 MB gacha)</label><input type="file" name="video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.m4v,.mov" required></div>
+          <div class="field"><label>Video fayl * (MP4, WEBM, OGG, MOV, M4V — 150 MB gacha)</label><input type="file" name="video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.m4v,.mov" required></div>
           <button class="btn btn-primary" id="lessonBtn">Yuklash</button>
           ${bar('lessonBar')}
         </form>
@@ -182,7 +182,7 @@
     $('#lessonForm').onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target.video.files[0];
-      if (f && f.size > 500 * MB) { toast('Video hajmi 500 MB dan oshmasligi kerak.', true); return; }
+      if (f && f.size > 150 * MB) { toast('Video hajmi 150 MB dan oshmasligi kerak.', true); return; }
       $('#lessonBtn').disabled = true;
       try { await upload(`/api/admin/courses/${c.id}/lessons`, new FormData(e.target), 'POST', p => setBar('lessonBar', p)); toast('Videodars yuklandi'); viewLessons(c.id); }
       catch (err) { toast(errMsg(err.message), true); hideBar('lessonBar'); $('#lessonBtn').disabled = false; }
