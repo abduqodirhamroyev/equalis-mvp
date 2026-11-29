@@ -350,10 +350,12 @@
     main.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { location.hash = b.dataset.t ? '#/materials/' + b.dataset.t : '#/materials'; });
   }
 
+  const GAME_ICONS = { memory: '🃏', sequence: '🔺', missing: '🔍', star: '⭐', odd: '🐱', numbers: '🔢', sort: '🧺', count: '🍎', pattern: '🧩', word: '🔤', maze: '🐢', breathe: '🌿' };
+  const gameIcon = (g) => { const m = (g.url || '').match(/^\/games\/([\w-]+)\.html$/); return m ? GAME_ICONS[m[1]] : null; };
   async function pageGames() {
     const items = await api('/api/games');
     const cards = items.map(g => `<a class="card course-card" href="#/game/${g.id}">
-        <div class="course-cover" style="background:linear-gradient(135deg,var(--coral),var(--amber))">${g.cover ? `<img src="/media/${esc(g.cover)}" alt="">` : `<span aria-hidden="true" style="width:64px">${IC.game}</span>`}</div>
+        <div class="course-cover" style="background:linear-gradient(135deg,var(--coral),var(--amber))">${g.cover ? `<img src="/media/${esc(g.cover)}" alt="">` : (gameIcon(g) ? `<span aria-hidden="true" style="font-size:4.5rem">${gameIcon(g)}</span>` : `<span aria-hidden="true" style="width:64px">${IC.game}</span>`)}</div>
         <div class="course-body"><h3>${esc(tf(g, 'title'))}</h3>${tf(g, 'desc') ? `<p class="meta">${esc(tf(g, 'desc'))}</p>` : ''}<span class="btn btn-amber btn-sm" style="align-self:flex-start;margin-top:auto">${esc(t('play'))}</span></div></a>`).join('');
     main.innerHTML = pageHead(t('games_title'), t('games_sub')) + `<div class="container">
       ${items.length ? `<div class="grid g3">${cards}</div>` : emptyBox('empty_games')}</div>`;
@@ -362,7 +364,7 @@
   async function pageGame(id) {
     const g = await api('/api/games/' + id);
     main.innerHTML = pageHead(tf(g, 'title'), tf(g, 'desc'), `<div class="crumbs"><a href="#/games">← ${esc(t('nav_games'))}</a></div>`) +
-      `<div class="container"><iframe class="game-frame" src="${esc(g.play_url)}" title="${esc(tf(g, 'title'))}" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" referrerpolicy="no-referrer"></iframe></div>`;
+      `<div class="container"><iframe class="game-frame" src="${esc(g.play_url.startsWith('/') ? g.play_url + '?lang=' + LANG : g.play_url)}" title="${esc(tf(g, 'title'))}" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" referrerpolicy="no-referrer"></iframe></div>`;
   }
 
   function pageAuth(mode) {
