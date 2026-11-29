@@ -4,7 +4,7 @@ Inklyuziv yoshlar uchun ta'lim platformasi: maktab darslari (1–11-sinflar), IT
 o'quv qo'llanmalar (PDF, DOC, DOCX) va qiziqarli o'yinlar. 3 tilda (o'zbek, rus, ingliz), shrift — Times New Roman.
 
 ## Ishga tushirish
-Node.js 18+ kerak.
+Node.js 22 kerak.
 
 ```bash
 npm install
