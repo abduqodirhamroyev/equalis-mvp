@@ -60,7 +60,9 @@ test('talaba /teacher ga, o\'qituvchi boshqa guruhga kira olmaydi', async () => 
   assert.equal((await A('POST', '/api/teacher/lessons', F)).status, 403); assert.equal((await A('GET', '/api/admin/users')).status, 401); assert.equal((await T1('GET', '/api/admin/users')).status, 401);
   const g = (await T1('POST', '/api/groups', { name: '5-A' })).data; assert.equal((await A('POST', '/api/groups/join', { code: g.code.toLowerCase() })).status, 200); assert.equal((await B('POST', '/api/groups/join', { code: 'XXXXXXXX' })).status, 404);
   const rep = await T1('GET', `/api/groups/${g.id}/report`); assert.equal(rep.data.members.length, 1); assert.equal(rep.data.members[0].lessons[0].state, 'knows');
-  const aid = rep.data.members[0].id; assert.equal((await T2('GET', `/api/groups/${g.id}/report`)).status, 403); assert.equal((await T2('GET', `/api/students/${aid}/overview`)).status, 403); assert.equal((await T2('GET', '/api/teacher/lessons/' + lesson)).status, 404);
+  const aid = rep.data.members[0].id;
+  const bk = (await T1('GET', `/api/groups/${g.id}/mastery`)).data; if (bk.available) { const p = bk.skills[lesson].users[aid]; assert.ok(p > 0 && p < 100); assert.equal(bk.skills[lesson].fitted, false); } else assert.equal(process.env.PYTHON, undefined, 'pyBKT ishlashi kerak edi');
+  assert.equal((await T2('GET', `/api/groups/${g.id}/mastery`)).status, 403); assert.equal((await T2('GET', `/api/groups/${g.id}/report`)).status, 403); assert.equal((await T2('GET', `/api/students/${aid}/overview`)).status, 403); assert.equal((await T2('GET', '/api/teacher/lessons/' + lesson)).status, 404);
   assert.equal((await T1('GET', `/api/students/${aid}/overview`)).status, 200); await T1('DELETE', `/api/groups/${g.id}/members/${aid}`); assert.equal((await T1('GET', `/api/students/${aid}/overview`)).status, 403);
 });
 test('CSRF, kirish cheklovi, rozilik, admin yashirishi, hisobni o\'chirish', async () => {

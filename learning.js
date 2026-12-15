@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const T = require('./thresholds');
 const M = require('./monitor');
 const { sniff } = require('./filecheck');
+const bkt = require('./bkt');
 
 const MB = 1024 * 1024;
 const CHUNK = 4 * MB;
@@ -84,6 +85,11 @@ module.exports = function learning(app, db, h) {
   CREATE TABLE IF NOT EXISTS taxonomy (
     id INTEGER PRIMARY KEY AUTOINCREMENT, grade INTEGER NOT NULL, subject TEXT NOT NULL, chapter TEXT NOT NULL DEFAULT '',
     UNIQUE (grade, subject, chapter));
+  CREATE TABLE IF NOT EXISTS answer_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE, question_id INTEGER,
+    correct INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE INDEX IF NOT EXISTS idx_al ON answer_log(lesson_id, id);
   CREATE INDEX IF NOT EXISTS idx_lq ON lesson_questions(lesson_id);
   `);
 
@@ -337,6 +343,8 @@ module.exports = function learning(app, db, h) {
     sendUpload(res, q.audio);
   });
 
+  // pyBKT uchun javoblar tarixi (har bir urinish ketma-ket saqlanadi)
+  const logAnswer = db.prepare('INSERT INTO answer_log (user_id, lesson_id, question_id, correct) VALUES (?, ?, ?, ?)');
   // ------------------------------------------------------------------ Ko'rish monitoringi
   function watchRow(uid, l) {
     let w = db.prepare('SELECT * FROM lesson_watch WHERE user_id = ? AND lesson_id = ?').get(uid, l.id);
@@ -401,6 +409,7 @@ module.exports = function learning(app, db, h) {
     const ok = ch === q.correct ? 1 : 0;
     db.prepare(`INSERT INTO question_answers (user_id, question_id, choice, correct, tries) VALUES (?, ?, ?, ?, 1)
       ON CONFLICT(user_id, question_id) DO UPDATE SET choice=excluded.choice, correct=excluded.correct, tries=tries+1, updated_at=datetime('now')`).run(req.user.id, q.id, ch, ok);
+    logAnswer.run(req.user.id, q.lesson_id, q.id, ok);
     res.json({ correct: !!ok });
   });
   app.post('/api/lessons/:id/test', student, (req, res) => {
@@ -410,6 +419,7 @@ module.exports = function learning(app, db, h) {
     if (qs.some(q => intOrNull(a[q.id]) == null)) return err(res, 400, 'answer_all');
     const right = qs.filter(q => intOrNull(a[q.id]) === q.correct).length, score = Math.round(right / qs.length * 100);
     db.prepare('INSERT INTO lesson_tests (user_id, lesson_id, score) VALUES (?, ?, ?)').run(req.user.id, l.id, score);
+    for (const q of qs) logAnswer.run(req.user.id, l.id, q.id, intOrNull(a[q.id]) === q.correct ? 1 : 0);
     res.json({ score, right, total: qs.length, level: M.testLevel(score) });
   });
 
@@ -468,6 +478,18 @@ module.exports = function learning(app, db, h) {
     const g = ownGroup(req, res); if (!g) return;
     for (const m of db.prepare('SELECT user_id FROM group_members WHERE group_id = ?').all(g.id)) leave(g, m.user_id);
     db.prepare('DELETE FROM groups_t WHERE id = ?').run(g.id); res.json({ ok: true });
+  });
+  // Mavzuni bilish ehtimoli (pyBKT). O'qituvchi faqat o'z guruhi a'zolarining natijasini oladi.
+  app.get('/api/groups/:id/mastery', teacher, async (req, res) => {
+    const g = ownGroup(req, res); if (!g) return;
+    const ids = db.prepare('SELECT user_id id FROM group_members WHERE group_id = ?').all(g.id).map(x => x.id);
+    const rows = db.prepare(`SELECT user_id user, lesson_id skill, correct FROM answer_log WHERE lesson_id IN
+      (SELECT DISTINCT a.lesson_id FROM answer_log a JOIN group_members m ON m.user_id = a.user_id WHERE m.group_id = ?) ORDER BY id`).all(g.id);
+    const r = await bkt.mastery(rows);
+    if (!r) return res.json({ available: false, skills: {} });
+    const skills = {};
+    for (const [k, v] of Object.entries(r)) skills[k] = { fitted: v.fitted, users: Object.fromEntries(ids.filter(i => v.users[i] != null).map(i => [i, Math.round(v.users[i] * 100)])) };
+    res.json({ available: true, skills });
   });
   app.get('/api/groups/:id/report', teacher, (req, res) => {
     const g = ownGroup(req, res); if (!g) return;

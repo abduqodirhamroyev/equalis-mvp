@@ -184,14 +184,20 @@
   }
 
   // ------------------------------------------------------------------ Guruh hisoboti
-  const lessonRows = (ls) => ls.length ? `<div class="tbl-wrap"><table class="tbl-s"><thead><tr><th>${esc(t('g_lesson'))}</th><th>${esc(t('watched_l'))}</th><th>${esc(t('g_answers'))}</th><th>${esc(t('g_state'))}</th><th>${esc(t('test_l'))}</th></tr></thead><tbody>${ls.map(l => `<tr><td><a href="#/lesson/${l.id}">${esc(tf(l, 'title'))}</a><br><span class="meta">${gradeL(l.grade)} ${esc(subjectName(l))}</span></td><td>${pct(l.percent)}${l.hidden_sec ? `<br><span class="meta">${l.hidden_sec} ${esc(t('g_sec'))} ${esc(t('g_hidden'))}</span>` : ''}</td><td>${l.total ? `${l.correct}/${l.answered} <span class="meta">(${l.total})</span>` : '—'}</td><td>${statePill(l.state)}</td><td>${l.test == null ? '—' : `${l.test}% ${levelPill(l.testLevel)}`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="meta">${esc(t('g_no_lessons'))}</p>`;
+  const lessonRows = (ls, uid) => ls.length ? `<div class="tbl-wrap"><table class="tbl-s"><thead><tr><th>${esc(t('g_lesson'))}</th><th>${esc(t('watched_l'))}</th><th>${esc(t('g_answers'))}</th><th>${esc(t('g_state'))}</th><th>${esc(t('test_l'))}</th>${uid ? `<th>${esc(t('g_bkt'))}</th>` : ''}</tr></thead><tbody>${ls.map(l => `<tr><td><a href="#/lesson/${l.id}">${esc(tf(l, 'title'))}</a><br><span class="meta">${gradeL(l.grade)} ${esc(subjectName(l))}</span></td><td>${pct(l.percent)}${l.hidden_sec ? `<br><span class="meta">${l.hidden_sec} ${esc(t('g_sec'))} ${esc(t('g_hidden'))}</span>` : ''}</td><td>${l.total ? `${l.correct}/${l.answered} <span class="meta">(${l.total})</span>` : '—'}</td><td>${statePill(l.state)}</td><td>${l.test == null ? '—' : `${l.test}% ${levelPill(l.testLevel)}`}</td>${uid ? `<td data-bkt="${l.id}:${uid}">—</td>` : ''}</tr>`).join('')}</tbody></table></div>` : `<p class="meta">${esc(t('g_no_lessons'))}</p>`;
   async function groupPage(id) {
     if (!me() || me().role !== 'teacher') return E.go('#/login/teacher');
     const g = await api(`/api/groups/${id}/report`);
-    main().innerHTML = E.pageHead(g.name, `${t('g_code')}: ${g.code}`, `<div class="crumbs"><a href="#/dashboard">← ${esc(t('nav_dashboard'))}</a></div>`) + `<div class="container dash"><p class="meta">${esc(t('g_no_diag'))}</p>
-      ${g.members.length ? g.members.map(m => `<section class="panel-s ${m.help ? 'highlight' : ''}"><div class="sec-row"><h2>${esc(m.name)} ${m.help ? `<span class="pill-s s-help">! ${esc(t('g_help'))}</span>` : ''}</h2><button type="button" class="linkbtn" data-kick="${m.id}">${esc(t('g_remove'))}</button></div>${lessonRows(m.lessons)}</section>`).join('') : `<div class="empty">${E.IC.box}<p>${esc(t('g_empty'))}</p></div>`}
+    main().innerHTML = E.pageHead(g.name, `${t('g_code')}: ${g.code}`, `<div class="crumbs"><a href="#/dashboard">← ${esc(t('nav_dashboard'))}</a></div>`) + `<div class="container dash"><p class="meta">${esc(t('g_no_diag'))}</p><p class="meta" id="bktNote"></p>
+      ${g.members.length ? g.members.map(m => `<section class="panel-s ${m.help ? 'highlight' : ''}"><div class="sec-row"><h2>${esc(m.name)} ${m.help ? `<span class="pill-s s-help">! ${esc(t('g_help'))}</span>` : ''}</h2><button type="button" class="linkbtn" data-kick="${m.id}">${esc(t('g_remove'))}</button></div>${lessonRows(m.lessons, m.id)}</section>`).join('') : `<div class="empty">${E.IC.box}<p>${esc(t('g_empty'))}</p></div>`}
       <section class="panel-s"><h2>${esc(t('g_spots'))}</h2>${g.spots.length ? `<ul class="plain">${g.spots.map(s => `<li><a href="#/lesson/${s.lesson_id}"><b>${esc(tf(s, 'title'))}</b></a> · ${P.mmss(s.from)}–${P.mmss(s.to)} · ${s.students} ${esc(t('g_students'))}</li>`).join('')}</ul>` : `<p class="meta">${esc(t('g_no_spots'))}</p>`}</section>
       <p><button type="button" class="linkbtn" id="gDel">${esc(t('g_delete'))}</button></p></div>`;
+    if (g.members.length) api(`/api/groups/${id}/mastery`).then(r => {
+      if (!r.available) return;
+      let trained = false, any = false;
+      main().querySelectorAll('[data-bkt]').forEach(td => { const [l, u] = td.dataset.bkt.split(':'); const s = r.skills[l]; if (s && s.users[u] != null) { td.innerHTML = pct(s.users[u]); any = true; trained = trained || s.fitted; } });
+      if (any) $('#bktNote').textContent = t(trained ? 'g_bkt_fit' : 'g_bkt_start');
+    }).catch(() => {});
     main().querySelectorAll('[data-kick]').forEach(b => confirmBtn(b, async () => { await api(`/api/groups/${id}/members/${b.dataset.kick}`, { method: 'DELETE' }); groupPage(id); }));
     confirmBtn($('#gDel'), async () => { await api('/api/groups/' + id, { method: 'DELETE' }); E.go('#/dashboard'); });
   }
