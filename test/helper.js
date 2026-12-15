@@ -3,7 +3,7 @@ const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 exports.start = async (port) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'equalis-'));
-  const p = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATA_DIR: dir, PORT: port, ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'test-admin-pass' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const p = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATA_DIR: dir, PORT: port, SEED: '0', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'test-admin-pass' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { p.stdout.on('data', ok); p.on('exit', () => no(new Error('server'))); });
   const base = 'http://localhost:' + port;
   const client = () => {
