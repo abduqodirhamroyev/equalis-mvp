@@ -525,3 +525,6 @@ body.calm { --amber: #EFE3B4; --indigo-2: #1B3A8C; --teal: #1B3A8C; --coral: #8C
 .gr { position: relative; }
 @media (max-width: 640px) { header.site .container { flex-wrap: nowrap; gap: 6px; } header.site .logo { gap: 6px; } header.site .logo b { font-size: 1rem; } .header-actions { gap: 5px; } .header-actions .btn { font-size: .76rem; padding: 7px 8px; } .menu-btn { padding: 6px 10px; } }
 @media (max-width: 360px) { header.site .logo > span:last-child { display: none; } }
+/* Bosh sahifadagi iqtibos */
+.quote { margin: 0; } .quote blockquote { margin: 0; max-width: 24ch; font-size: clamp(2rem, 4.6vw, 3.6rem); line-height: 1.18; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
+.quote figcaption { margin-top: 20px; display: grid; gap: 2px; } .quote figcaption b { font-size: 1.2rem; } .quote figcaption span { color: var(--muted); }
