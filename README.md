@@ -15,12 +15,28 @@ npm start
 - Admin panel: http://localhost:3000/admin
 
 ## Admin hisobi
-Birinchi ishga tushirishda admin hisobi yaratiladi (parol bazada faqat hash ko'rinishida saqlanadi):
-- Login: `Abduqodir`
-- Parol: `Abduqodir30062005`
+Kodda standart login yoki parol yo'q. `env.example` dagi o'zgaruvchilarni kiriting (Railway: Variables bo'limi):
 
-Parolni admin panel → **Sozlamalar** bo'limidan o'zgartirish mumkin. Serverda muhit o'zgaruvchilari orqali ham berish mumkin:
-`ADMIN_LOGIN`, `ADMIN_PASSWORD` (berilsa, har ishga tushishda shu qiymatga yangilanadi).
+- `ADMIN_LOGIN`
+- `ADMIN_PASSWORD` (kamida 8 belgi)
+
+O'zgaruvchi berilgan bo'lsa, har ishga tushishda admin shu qiymatga yangilanadi, shuning uchun parolni ham shu yerda almashtiring.
+Parol bazada faqat bcrypt hash ko'rinishida saqlanadi.
+
+## Testlar
+```
+npm install
+npx playwright-core install chromium
+npm test
+```
+`test/api.test.js` ruxsatlar, monitoring va fayl tekshiruvini, `test/e2e.test.js` brauzerda o'qituvchi dars joylashi va talaba darsni faqat klaviatura bilan o'tishini tekshiradi.
+
+## Dars joylash va monitoring
+- O'qituvchi ro'yxatdan o'tadi, admin Foydalanuvchilar bo'limida tasdiqlaydi. Keyin dars, darslik va guruhni o'zi yaratadi.
+- Video (MP4, WEBM, 500 MB gacha) 4 MB li bo'laklarda yuklanadi va uzilsa davom etadi. Fayl turi ichidan tekshiriladi.
+- Ko'rilgan oraliqlar bazada saqlanadi: surib o'tilgan joy hisoblanmaydi, qayta ko'rish foizni oshirmaydi.
+- Barcha chegaralar `thresholds.js` faylida.
+- O'qituvchi faqat o'z guruhidagi (yoki so'rovini tasdiqlagan) o'quvchilar natijasini ko'radi.
 
 ## Imkoniyatlar
 - **Maktab darslari** — sinflar kesimida (1–11), har bir kursda videodarslar.
@@ -30,7 +46,7 @@ Parolni admin panel → **Sozlamalar** bo'limidan o'zgartirish mumkin. Serverda 
 - **YouTube darslari** — videodars sifatida YouTube havolasini qo'yish mumkin: video saytning o'zida ochiladi, progress ham hisoblanadi.
 - **Progress** — video 100 bo'lakka bo'linadi; o'quvchi haqiqatda ko'rgan qismlar belgilanadi (oldinga sakrash hisoblanmaydi).
   Har bir dars va butun kurs necha foiz yakunlangani ko'rsatiladi, ko'rish to'xtagan joydan davom etadi.
-- **Admin panel** — statistika, kurs/dars yaratish va tahrirlash, 150 MB gacha videodars yuklash (progress ko'rsatkichi bilan),
+- **Admin panel** — statistika, kurs/dars yaratish va tahrirlash, 500 MB gacha videodars yuklash (progress ko'rsatkichi bilan),
   qo'llanma va o'yin yuklash, foydalanuvchilarni ko'rish/bloklash/o'chirish, har bir o'quvchining progressi, parolni o'zgartirish.
 - **Qulaylik** — shrift o'lchami, yuqori kontrast, tinch rejim (animatsiyasiz), klaviatura bilan boshqaruv.
 
@@ -61,7 +77,7 @@ Doimiy diskli Node.js server kerak: VPS (masalan, Ubuntu + PM2 + Nginx), Render 
 
 Nginx ishlatilsa, katta videolar uchun:
 ```
-client_max_body_size 160M;
+client_max_body_size 510M;
 proxy_request_buffering off;
 ```
-Ishlab chiqarishda `NODE_ENV=production` va HTTPS bilan ishga tushiring (cookie `secure` bo'ladi).
+HTTPS orqali ochilganda cookie avtomatik `secure` bo'ladi. Railway Volume ulangan bo'lsa, `DATA_DIR` berilmasa ham ma'lumot o'sha Volume'da saqlanadi.

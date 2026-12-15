@@ -4,7 +4,8 @@
   "description": "Equalis — inklyuziv ta‘lim platformasi (MVP)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1 test/api.test.js test/e2e.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -16,5 +17,8 @@
   "engines": {
     "node": "22.x"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
+  }
 }
