@@ -47,7 +47,7 @@
   // Sarlavhadagi "Kabinet" tugmasida o'qilmagan xabarlar soni
   async function badge() {
     const me = E.me().user;
-    const a = document.querySelector('#authArea a[href="#/dashboard"]');
+    const a = document.querySelector('#authArea a[data-cabinet]');
     if (!me || !a || !['teacher', 'student'].includes(me.role)) return;
     try {
       const { unread } = await fetch('/api/assignments/unread', { credentials: 'same-origin' }).then(r => r.json());

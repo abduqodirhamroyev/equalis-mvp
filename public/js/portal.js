@@ -31,8 +31,9 @@
           <div class="error" id="authErr" role="alert"></div>
           ${reg ? `<div class="field"><label for="f_name">${esc(t('name'))}</label><input id="f_name" name="name" autocomplete="name" required></div>` : ''}
           <div class="field"><label for="f_email">${esc(t('email'))}</label><input id="f_email" name="email" type="email" autocomplete="email" required></div>
-          <div class="field"><label for="f_pass">${esc(t('password'))}</label><input id="f_pass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="6">${reg ? `<small>${esc(t('password_hint'))}</small>` : ''}</div>
+          <div class="field"><label for="f_pass">${esc(t('password'))}</label><input id="f_pass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8">${reg ? `<small>${esc(t('password_hint'))}</small>` : ''}</div>
           ${reg && role === 'teacher' ? `<div class="field"><label for="f_child">${esc(t('student_email_opt'))}</label><input id="f_child" name="student_email" type="email"><small>${esc(t('student_email_hint'))}</small></div>` : ''}
+          ${reg && role === 'student' ? `<label class="chk"><input type="checkbox" name="minor" id="f_minor"> ${esc(t('minor'))}</label><div id="guardBox" hidden><div class="field"><label for="f_guard">${esc(t('guardian'))}</label><input id="f_guard" name="guardian_name"></div><label class="chk"><input type="checkbox" name="guardian_consent"> ${esc(t('guardian_ok'))}</label></div>` : ''}
           <button class="btn btn-primary" style="width:100%" type="submit">${esc(t(reg ? 'register' : 'login'))} — ${esc(t('role_' + role))}</button>
         </form>
         <p style="margin-top:18px;text-align:center">${esc(t(reg ? 'have_account' : 'no_account'))} <a href="#/${reg ? 'login' : 'register'}/${role}">${esc(t(reg ? 'login' : 'register'))}</a></p>
@@ -43,6 +44,7 @@
         ['name', 'email', 'password'].forEach(k => { const el = $('#authForm [name=' + k + ']'); if (el && keep[k]) el.value = keep[k]; });
         main().querySelector(`[data-r="${role}"]`).focus();
       });
+      if ($('#f_minor')) $('#f_minor').onchange = (e) => { $('#guardBox').hidden = !e.target.checked; };
       $('#authForm').onsubmit = async (e) => {
         e.preventDefault();
         const body = Object.fromEntries(new FormData(e.target)); body.role = role;
@@ -65,12 +67,13 @@
   async function dashboard() {
     const me = ME().user;
     if (!me) return E.go('#/login');
+    if (location.pathname !== '/' + me.role) { location.replace('/' + me.role); return; }
     if (me.role === 'teacher') return teacherDash(me);
     return studentDash(me);
   }
 
   const head = (title, me) => `<div class="page-head"><div class="container">
-    <span class="kicker">${esc(t('role_' + me.role))}</span><h1>${esc(title)}</h1><p>${esc(me.name)} · ${esc(me.email)}</p></div></div>`;
+    <span class="kicker">${esc(t('role_' + me.role))}</span><h1>${esc(title)}</h1><p>${esc(me.name)} · ${esc(me.email)} · <a href="#/settings">${esc(t('settings'))}</a></p></div></div>`;
 
   const certCard = (c) => `<a class="card cert-card" href="#/certificate/${esc(c.code)}">
       <div class="cert-ic" aria-hidden="true">🏅</div><div><b>${esc(tf(c, 'title'))}</b><br><span class="meta">${esc(c.code)} · ${fmtDate(c.issued_at)}</span></div></a>`;
@@ -83,6 +86,7 @@
         ${pending.map(r => `<div class="req-row"><span><b>${esc(r.name)}</b> (${esc(t('role_' + r.role))}, ${esc(r.email)}) — ${esc(t('link_req_text'))}</span>
           <span class="actions-s"><button class="btn btn-primary btn-sm" data-ok="${r.id}">${esc(t('approve'))}</button><button class="btn btn-ghost btn-sm" data-no="${r.id}">${esc(t('reject'))}</button></span></div>`).join('')}
       </section>` : ''}
+      <div id="learnSec" class="dash"></div>
       <section><h2>${esc(t('my_courses'))}</h2>
         ${o.courses.length ? `<div class="grid g3">${o.courses.map(E.courseCard).join('')}</div>` : `<div class="empty">${E.IC.box}<p>${esc(t('profile_empty'))}</p><a class="btn btn-primary" href="#/school">${esc(t('hero_cta'))}</a></div>`}
       </section>
@@ -102,6 +106,7 @@
       </div>
     </div>`;
     if (window.EQ_TASKS) window.EQ_TASKS.mount($('#tasksSec'), 'student', []);
+    window.EQ_LEARN.studentSections($('#learnSec')).catch(() => {});
     main().querySelectorAll('[data-ok],[data-no]').forEach(b => b.onclick = async () => {
       await api('/api/me/link-requests/' + (b.dataset.ok || b.dataset.no), { method: 'POST', body: JSON.stringify({ approve: !!b.dataset.ok }) });
       studentDash(me);
@@ -147,6 +152,7 @@
     const [links, res, mine] = await Promise.all([api('/api/links'), api('/api/resources'), api('/api/notes/mine')]);
     const approved = links.filter(k => k.status === 'approved');
     main().innerHTML = head(t('dash_teacher'), me) + `<div class="container dash">
+      <div id="teachSec" class="dash"></div>
       <section class="panel-s"><h2>${esc(t('add_student'))}</h2>${linkForm('email')}<p class="meta" style="margin-top:6px">${esc(t('student_email_hint'))}</p></section>
       <section><h2>${esc(t('my_students'))}</h2>${links.length ? `<div class="grid g3">${learnerCards(links)}</div>` : `<p class="meta">${esc(t('no_students'))}</p>`}</section>
       ${approved.length ? `<section class="panel-s"><h2>${esc(t('completion_status'))}</h2><div class="tbl-wrap"><table class="tbl-s">
@@ -173,6 +179,7 @@
       <section><h2>${esc(t('teaching_materials'))}</h2>${resourceList(res)}</section>
     </div>`;
     if (window.EQ_TASKS) window.EQ_TASKS.mount($('#tasksSec'), 'teacher', approved);
+    window.EQ_LEARN.teacherSections($('#teachSec')).catch(() => {});
     bindLinkForm(() => teacherDash(me));
     main().querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { await api('/api/links/' + b.dataset.rm, { method: 'DELETE' }); teacherDash(me); });
     $('#n_kind').onchange = (e) => { $('#n_for').hidden = e.target.value !== 'note'; };
@@ -200,6 +207,7 @@
               <td>${c.completion.certificate ? `<a href="#/certificate/${esc(c.completion.certificate.code)}">🏅 ${esc(c.completion.certificate.code)}</a>` : '—'}</td></tr>`).join('')}
           </tbody></table></div>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
         </section>
+        <section class="panel-s"><h2>${esc(t('g_report'))}</h2>${window.EQ_LEARN.lessonRows(o.lessons)}</section>
         <div class="grid g2">
           <section class="panel-s"><h2>${esc(t('completed_lessons'))}</h2>
             ${o.completedLessons.length ? `<ul class="plain">${o.completedLessons.map(l => `<li>✔ <b>${esc(tf(l, 'title'))}</b><br><span class="meta">${esc(LANG === 'ru' ? (l.course_ru || l.course_uz) : LANG === 'en' ? (l.course_en || l.course_uz) : l.course_uz)} · ${fmtDate(l.updated_at)}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
@@ -306,7 +314,7 @@
           ${v.accessibility ? `<p class="access">♿ ${esc(v.accessibility)}</p>` : ''}
         </a>`).join('')}</div>` : E.emptyBox('empty_vacancies')}
     </div>`;
-    main().querySelectorAll('[data-s]').forEach(b => b.onclick = () => go(b.dataset.s, ty));
+    main().querySelectorAll('button[data-s]').forEach(b => b.onclick = () => go(b.dataset.s, ty));
     main().querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(sp, b.dataset.t));
   }
 

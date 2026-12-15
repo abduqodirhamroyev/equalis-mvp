@@ -37,7 +37,7 @@
   };
 
   // ---------- Qulaylik sozlamalari ----------
-  const prefs = (() => { try { return JSON.parse(localStorage.getItem('eq_prefs')) || {}; } catch (e) { return {}; } })();
+  let prefs = (() => { try { return JSON.parse(localStorage.getItem('eq_prefs')) || {}; } catch (e) { return {}; } })();
   const savePrefs = () => { try { localStorage.setItem('eq_prefs', JSON.stringify(prefs)); } catch (e) {} };
   function applyPrefs() {
     document.documentElement.style.setProperty('--fs', (prefs.fs || 18) + 'px');
@@ -51,6 +51,8 @@
   $('#contrastBtn').onclick = () => { prefs.contrast = !prefs.contrast; savePrefs(); applyPrefs(); };
   $('#calmBtn').onclick = () => { prefs.calm = !prefs.calm; savePrefs(); applyPrefs(); };
   applyPrefs();
+  // Hisobdagi qulayliklar (sokin ko'rinish, kontrast) har qurilmada bir marta qo'llanadi
+  function applyNeeds(n) { prefs.calm = n.includes('calm'); prefs.contrast = n.includes('contrast'); if (ME.user) prefs.forUser = ME.user.id; savePrefs(); applyPrefs(); }
 
   document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setLang(b.dataset.lang); translateStatic(); route(); });
   $('#menuBtn').onclick = () => { const n = $('#mainNav'); const o = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', o); };
@@ -67,9 +69,9 @@
   function renderAuth() {
     const a = $('#authArea');
     if (ME.user) {
-      a.innerHTML = `<a class="btn btn-ghost btn-sm" href="#/dashboard" title="${esc(t('role_' + ME.user.role))}">${esc(t('nav_dashboard'))}</a>
+      a.innerHTML = `<a class="btn btn-ghost btn-sm" data-cabinet href="/${ME.user.role}" title="${esc(t('role_' + ME.user.role))}">${esc(t('nav_dashboard'))}</a>
                      <button class="btn btn-primary btn-sm" id="logoutBtn">${esc(t('logout'))}</button>`;
-      $('#logoutBtn').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); ME.user = null; renderAuth(); location.hash = '#/'; };
+      $('#logoutBtn').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
     } else {
       a.innerHTML = `<a class="btn btn-ghost btn-sm" href="#/login">${esc(t('login'))}</a>
                      <a class="btn btn-primary btn-sm" href="#/register">${esc(t('register'))}</a>`;
@@ -79,7 +81,7 @@
   // ---------- Umumiy komponentlar ----------
   const emptyBox = (key) => `<div class="empty">${IC.box}<p>${esc(t(key))}</p></div>`;
   const pageHead = (title, sub, crumbs = '') => `<div class="page-head"><div class="container">${crumbs}<h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div></div>`;
-  const progressBar = (p, label) => `<div><div class="progress-row"><span>${esc(label || t('progress'))}</span><b>${p}%</b></div><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><span style="width:${p}%"></span></div></div>`;
+  const progressBar = (p, label) => `<div><div class="progress-row"><span>${esc(label || t('progress'))}</span><b>${p}%</b></div><div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="${esc(label || t('progress'))}"><span style="width:${p}%"></span></div></div>`;
 
   function courseCard(c) {
     const p = c.progress || { total: 0, percent: 0 };
@@ -198,9 +200,9 @@
     const c = await api('/api/courses/' + id);
     const back = c.category === 'school' ? ['#/school' + (c.grade ? '/' + c.grade : ''), t('nav_school')] : ['#/it', t('nav_it')];
     const firstUnfinished = c.lessons.find(l => l.percent < 90) || c.lessons[0];
-    const list = c.lessons.map((l, i) => `<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
+    const list = c.lessons.map((l, i) => `${l.chapter && l.chapter !== (c.lessons[i - 1] || {}).chapter ? `<li class="chapter"><h3>${esc(l.chapter)}</h3></li>` : ''}<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
         <span class="n">${l.percent >= 90 ? '✓' : i + 1}</span>
-        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${STU() ? l.percent + '% ' + esc(t('completed')) : (l.youtube_id ? 'YouTube' : fmtSize(l.video_size))}</small></span></a></li>`).join('');
+        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${STU() ? l.percent + '% ' + esc(t('completed')) : (l.youtube_id ? 'YouTube' : l.video_size ? fmtSize(l.video_size) : '')}</small></span></a></li>`).join('');
     main.innerHTML = pageHead(tf(c, 'title'), tf(c, 'desc'), `<div class="crumbs"><a href="${back[0]}">← ${esc(back[1])}</a></div>`) + `
       <div class="container"><div class="player-layout">
         <div class="card">
@@ -220,128 +222,7 @@
     if (STU() && c.lessons.length && window.EQ_PORTAL) window.EQ_PORTAL.completionBox(c, $('#compBox'));
   }
 
-  // Videodars + progressni kuzatish
-  let activeTracker = null;
-  async function pageLesson(id) {
-    const l = await api('/api/lessons/' + id);
-    const c = await api('/api/courses/' + l.course_id);
-    const idx = c.lessons.findIndex(x => x.id === l.id);
-    const prev = c.lessons[idx - 1], next = c.lessons[idx + 1];
-    const list = c.lessons.map((x, i) => `<li class="${x.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${x.id}" class="${x.id === l.id ? 'current' : ''}" ${x.id === l.id ? 'aria-current="page"' : ''}>
-        <span class="n">${x.percent >= 90 ? '✓' : i + 1}</span><span class="info">${esc(tf(x, 'title'))}${STU() ? `<br><small>${x.percent}%</small>` : ''}</span></a></li>`).join('');
-
-    main.innerHTML = `<div class="container" style="padding-top:28px">
-      <div class="crumbs"><a href="#/course/${c.id}">← ${esc(tf(c, 'title'))}</a></div>
-      <div class="player-layout">
-        <div>
-          <div class="video-wrap">${l.youtube_id ? '<div id="ytplayer"></div>' : `<video id="vid" controls preload="metadata" playsinline src="${esc(l.video_url)}"></video>`}</div>
-          <h1 style="font-size:2rem;margin-top:20px">${esc(tf(l, 'title'))}</h1>
-          ${tf(l, 'desc') ? `<p>${esc(tf(l, 'desc'))}</p>` : ''}
-          ${STU() ? `<div id="lessonProg">${progressBar(l.progress.percent, t('lesson_progress'))}</div>` : ME.user ? `<div class="notice">${esc(t('progress_for_students'))}</div>` : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`}
-          <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
-            ${prev ? `<a class="btn btn-ghost btn-sm" href="#/lesson/${prev.id}">← ${esc(t('prev_lesson'))}</a>` : ''}
-            ${next ? `<a class="btn btn-primary btn-sm" href="#/lesson/${next.id}">${esc(t('next_lesson'))} →</a>` : ''}
-          </div>
-        </div>
-        <aside class="card">
-          ${STU() ? `<div class="prog-box" style="margin-bottom:12px"><div class="ring" id="courseRing" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div><div><b>${esc(t('course_progress'))}</b></div></div>` : ''}
-          <h3>${esc(t('course_lessons'))}</h3><ul class="lesson-list">${list}</ul>
-        </aside>
-      </div></div>`;
-
-    const seg = l.progress.segments.split('');
-    let lastT = null, dirty = false, timer = null, getPos = () => 0;
-    const pct = () => Math.round(seg.filter(x => x === '1').length / seg.length * 100);
-    const send = (keepalive) => {
-      if (!STU() || !dirty) return; dirty = false;
-      fetch('/api/progress', { method: 'POST', credentials: 'same-origin', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lesson_id: l.id, segments: seg.join(''), last_position: getPos() || 0 }) }).catch(() => {});
-    };
-    const render = () => {
-      if (!STU()) return;
-      const p = pct();
-      $('#lessonProg').innerHTML = progressBar(p, t('lesson_progress'));
-      // kurs foizini mahalliy hisoblash
-      const others = c.lessons.reduce((a, x) => a + (x.id === l.id ? 0 : x.percent), 0);
-      const cp = c.lessons.length ? Math.round((others + p) / c.lessons.length) : 0;
-      const cur = main.querySelector('.lesson-list a.current small'); if (cur) cur.textContent = p + '%';
-      const ring = $('#courseRing'); if (ring) { ring.style.setProperty('--p', cp); ring.querySelector('b').textContent = cp + '%'; }
-    };
-    // Faqat haqiqiy ko'rish hisoblanadi: oldinga sakrash (seek) bo'laklarni belgilamaydi
-    const tick = (cur, d, maxStep) => {
-      if (!d || !isFinite(d)) return;
-      if (lastT !== null && cur >= lastT && cur - lastT < maxStep) {
-        const a = Math.floor(lastT / d * 100), b = Math.min(99, Math.floor(cur / d * 100));
-        for (let i = a; i <= b; i++) if (seg[i] !== '1') { seg[i] = '1'; dirty = true; }
-        if (dirty) render();
-      }
-      lastT = cur;
-    };
-    const finish = (cur, d) => { if (d && cur / d > 0.98 && seg[99] !== '1') { seg[99] = '1'; dirty = true; render(); } send(); };
-    const resumeAt = (d) => (l.progress.last_position > 5 && (!d || l.progress.last_position < d - 5)) ? l.progress.last_position : 0;
-
-    if (l.youtube_id) {
-      // YouTube videosi sayt ichida (IFrame Player API orqali) ko'rsatiladi
-      const rid = routeId;
-      await loadYouTubeAPI();
-      if (rid !== routeId || !document.getElementById('ytplayer')) return;
-      let poll = null;
-      const player = new YT.Player('ytplayer', {
-        host: 'https://www.youtube-nocookie.com',
-        videoId: l.youtube_id,
-        playerVars: { rel: 0, modestbranding: 1, playsinline: 1, start: Math.floor(resumeAt(0)), hl: LANG },
-        events: {
-          onStateChange: (e) => {
-            const d = player.getDuration();
-            if (e.data === YT.PlayerState.PLAYING) {
-              lastT = player.getCurrentTime();
-              clearInterval(poll);
-              poll = setInterval(() => tick(player.getCurrentTime(), player.getDuration(), 1.5 * (player.getPlaybackRate() || 1) + 1.5), 1000);
-            } else {
-              clearInterval(poll); poll = null;
-              if (e.data === YT.PlayerState.ENDED) finish(d, d);
-              else if (e.data === YT.PlayerState.PAUSED) { tick(player.getCurrentTime(), d, 1.5 * (player.getPlaybackRate() || 1) + 1.5); send(); }
-              lastT = null;
-            }
-          }
-        }
-      });
-      getPos = () => (player && player.getCurrentTime ? player.getCurrentTime() : 0);
-      const stopPoll = () => clearInterval(poll);
-      timer = setInterval(() => send(), 10000);
-      activeFlush = () => send(true);
-      activeTracker = () => { stopPoll(); clearInterval(timer); send(true); activeFlush = null; try { player.destroy(); } catch (e) {} };
-      return;
-    }
-
-    const vid = $('#vid');
-    getPos = () => vid.currentTime;
-    vid.addEventListener('loadedmetadata', () => { const r = resumeAt(vid.duration); if (r) vid.currentTime = r; });
-    vid.addEventListener('timeupdate', () => { if (!vid.seeking) tick(vid.currentTime, vid.duration, 3); });
-    vid.addEventListener('seeking', () => { lastT = null; });
-    vid.addEventListener('ended', () => finish(vid.currentTime, vid.duration));
-    vid.addEventListener('pause', () => send());
-    timer = setInterval(() => send(), 10000);
-    activeFlush = () => send(true);
-    activeTracker = () => { clearInterval(timer); send(true); activeFlush = null; };
-  }
-
-  let ytApiPromise = null;
-  function loadYouTubeAPI() {
-    if (window.YT && window.YT.Player) return Promise.resolve();
-    if (!ytApiPromise) ytApiPromise = new Promise((resolve, reject) => {
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
-      const s = document.createElement('script');
-      s.src = 'https://www.youtube.com/iframe_api';
-      s.onerror = () => { ytApiPromise = null; reject(new Error('youtube')); };
-      document.head.appendChild(s);
-    });
-    return ytApiPromise;
-  }
-  let activeFlush = null;
-  document.addEventListener('visibilitychange', () => { if (document.hidden && activeFlush) activeFlush(); });
-  window.addEventListener('pagehide', () => { if (activeFlush) activeFlush(); });
+  let activeTracker = null; // pleyer yopilganda ko'rish natijasi saqlanadi
 
   async function pageMaterials(type) {
     const items = await api('/api/materials' + (type ? '?type=' + type : ''));
@@ -379,6 +260,7 @@
 
   // Portal sahifalari (portal.js) uchun umumiy yordamchilar
   window.EQ = {
+    applyNeeds,
     api, esc, t, tf: (o, f) => tf(o, f), $, IC, emptyBox, pageHead, progressBar, courseCard, fmtSize, errText,
     main: () => main, me: () => ME, setMe: (m) => { ME = m; renderAuth(); }, renderAuth, go: (h) => { location.hash = h; }
   };
@@ -389,16 +271,17 @@
     if (activeTracker) { activeTracker(); activeTracker = null; }
     const parts = (location.hash.replace(/^#\/?/, '').split('?')[0] || '').split('/').filter(Boolean);
     const [p, arg] = parts;
-    document.querySelectorAll('nav.main a').forEach(a => a.classList.toggle('active', a.dataset.route === (p || 'home')));
-    $('#mainNav').classList.remove('open');
+    document.querySelectorAll('nav.main a').forEach(a => a.classList.toggle('active', a.dataset.route === (p || (location.pathname === '/' ? 'home' : ''))));
+    $('#mainNav').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
+    const rid = routeId;
     main.innerHTML = `<div class="loading">${esc(t('loading'))}</div>`;
     try {
       switch (p) {
-        case undefined: await pageHome(); break;
+        case undefined: if (['/student', '/teacher'].includes(location.pathname)) await window.EQ_PORTAL.routes.dashboard(); else await pageHome(); break;
         case 'school': await pageSchool(arg ? parseInt(arg, 10) : null); break;
         case 'it': await pageIT(); break;
         case 'course': await pageCourse(arg); break;
-        case 'lesson': await pageLesson(arg); break;
+        case 'lesson': await window.EQ_LEARN.lessonPage(arg, (f) => { activeTracker = f; }); break;
         case 'materials': await pageMaterials(arg); break;
         case 'games': await pageGames(); break;
         case 'game': await pageGame(arg); break;
@@ -410,12 +293,18 @@
       if (e.stale) return;
       main.innerHTML = `<div class="container" style="padding-top:40px">${emptyBox(e.status === 404 ? 'not_found' : 'err_generic')}</div>`;
     }
+    if (rid !== routeId) return;
     window.scrollTo(0, 0);
+    // Ekran o'quvchi uchun: yangi sahifa nomi e'lon qilinadi
+    const h = main.querySelector('h1'); document.title = (h && p ? h.textContent + ' — ' : '') + "Equalis";
+    if (routed) main.focus({ preventScroll: true }); routed = true;
   }
+  let routed = false;
   window.addEventListener('hashchange', route);
 
   (async function init() {
     try { ME = await api('/api/me'); } catch (e) {}
+    if (ME.user && prefs.forUser !== ME.user.id) applyNeeds(ME.user.needs);
     translateStatic();
     route();
   })();

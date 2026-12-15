@@ -110,9 +110,9 @@ module.exports = function portal(app, db, h) {
   }
 
   function completion(userId, courseId) {
-    const lessons = db.prepare('SELECT id FROM lessons WHERE course_id = ?').all(courseId);
+    const lessons = db.prepare('SELECT id FROM live_lessons WHERE course_id = ?').all(courseId);
     const total = lessons.length;
-    const done = total ? db.prepare(`SELECT COUNT(*) c FROM progress p JOIN lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.course_id = ? AND p.percent >= ?`).get(userId, courseId, DONE).c : 0;
+    const done = total ? db.prepare(`SELECT COUNT(*) c FROM progress p JOIN live_lessons l ON l.id = p.lesson_id WHERE p.user_id = ? AND l.course_id = ? AND p.percent >= ?`).get(userId, courseId, DONE).c : 0;
     const qCount = db.prepare('SELECT COUNT(*) c FROM quiz_questions WHERE course_id = ?').get(courseId).c;
     const best = db.prepare('SELECT MAX(score) s, MAX(passed) p FROM quiz_attempts WHERE user_id = ? AND course_id = ?').get(userId, courseId);
     const cert = db.prepare('SELECT code, issued_at FROM certificates WHERE user_id = ? AND course_id = ?').get(userId, courseId);
@@ -152,7 +152,7 @@ module.exports = function portal(app, db, h) {
     const lastActive = db.prepare('SELECT MAX(updated_at) t FROM progress WHERE user_id = ?').get(studentId).t;
     const notes = db.prepare(`SELECT n.id, n.title, n.body, n.created_at, u.name author FROM notes n JOIN users u ON u.id = n.author_id
       WHERE n.kind = 'note' AND n.student_id = ? ORDER BY n.created_at DESC`).all(studentId);
-    return { student: st, courses, completedLessons, certificates: certList(studentId), lastActive, notes };
+    return { student: st, courses, completedLessons, certificates: certList(studentId), lastActive, notes, lessons: h.studentLessons(studentId) };
   }
 
   // -------------------------------------------------------------------------
@@ -180,7 +180,11 @@ module.exports = function portal(app, db, h) {
   });
 
   app.delete('/api/links/:id', requireUser, (req, res) => {
-    db.prepare('DELETE FROM links WHERE id = ? AND (observer_id = ? OR student_id = ?)').run(req.params.id, req.user.id, req.user.id);
+    const k = db.prepare('SELECT * FROM links WHERE id = ? AND (observer_id = ? OR student_id = ?)').get(req.params.id, req.user.id, req.user.id);
+    if (k) {
+      db.prepare('DELETE FROM group_members WHERE user_id = ? AND group_id IN (SELECT id FROM groups_t WHERE teacher_id = ?)').run(k.student_id, k.observer_id);
+      db.prepare('DELETE FROM links WHERE id = ?').run(k.id);
+    }
     res.json({ ok: true });
   });
 
