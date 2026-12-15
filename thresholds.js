@@ -10,5 +10,7 @@ module.exports = {
   REWATCH_BUCKET_SEC: 10,   // qayta ko'rish shu uzunlikdagi bo'laklarda hisoblanadi
   REWATCH_MIN_SEC: 5,       // bo'lak shuncha soniya qayta ko'rilsa — "qayta ko'rgan"
   REWATCH_MIN_STUDENTS: 2,  // shuncha o'quvchi qayta ko'rgan joy o'qituvchiga chiqadi
+  BKT_MIN_ANSWERS: 200,     // pyBKT shu mavzuda shuncha javobdan keyin o'z ma'lumotimizda o'rgatiladi
+  BKT_MIN_USERS: 20,        // va kamida shuncha o'quvchidan keyin
   MAX_RATE: 2               // pleyerning eng katta tezligi (server soxta vaqtni rad etadi)
 };

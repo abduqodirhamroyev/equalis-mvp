@@ -23,6 +23,11 @@ Kodda standart login yoki parol yo'q. `env.example` dagi o'zgaruvchilarni kiriti
 O'zgaruvchi berilgan bo'lsa, har ishga tushishda admin shu qiymatga yangilanadi, shuning uchun parolni ham shu yerda almashtiring.
 Parol bazada faqat bcrypt hash ko'rinishida saqlanadi.
 
+## pyBKT
+Guruh hisobotida har o'quvchining mavzuni bilish ehtimoli pyBKT (Bayesian Knowledge Tracing) bilan hisoblanadi: `bkt.py`, `bkt.js`.
+Mavzuda 200 javob va 20 o'quvchi yig'ilmaguncha model taxminiy boshlang'ich parametrlar bilan ishlaydi, keyin haqiqiy javoblarda o'rgatiladi (`thresholds.js`).
+Lokal: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, so'ng `PYTHON=.venv/bin/python npm start`. Railway'da `Dockerfile` buni o'zi o'rnatadi.
+
 ## Testlar
 ```
 npm install
