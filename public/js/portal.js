@@ -34,7 +34,7 @@
           <div class="field"><label for="f_pass">${esc(t('password'))}</label><input id="f_pass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="8">${reg ? `<small>${esc(t('password_hint'))}</small>` : ''}</div>
           ${reg && role === 'teacher' ? `<div class="field"><label for="f_child">${esc(t('student_email_opt'))}</label><input id="f_child" name="student_email" type="email"><small>${esc(t('student_email_hint'))}</small></div>` : ''}
           ${reg && role === 'student' ? `<label class="chk"><input type="checkbox" name="minor" id="f_minor"> ${esc(t('minor'))}</label><div id="guardBox" hidden><div class="field"><label for="f_guard">${esc(t('guardian'))}</label><input id="f_guard" name="guardian_name"></div><label class="chk"><input type="checkbox" name="guardian_consent"> ${esc(t('guardian_ok'))}</label></div>` : ''}
-          <button class="btn btn-primary" style="width:100%" type="submit">${esc(t(reg ? 'register' : 'login'))} — ${esc(t('role_' + role))}</button>
+          <button class="btn btn-primary" style="width:100%" type="submit">${esc(t(reg ? 'register' : 'login'))}</button>
         </form>
         <p style="margin-top:18px;text-align:center">${esc(t(reg ? 'have_account' : 'no_account'))} <a href="#/${reg ? 'login' : 'register'}/${role}">${esc(t(reg ? 'login' : 'register'))}</a></p>
       </div></div>`;
