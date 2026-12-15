@@ -86,96 +86,38 @@
   function courseCard(c) {
     const p = c.progress || { total: 0, percent: 0 };
     const badge = c.category === 'school' && c.grade ? `<span class="badge">${c.grade}-${esc(t('grade'))}</span>` : '';
-    const cover = c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : `<span aria-hidden="true">${esc((tf(c, 'title') || '?').charAt(0))}</span>`;
+    const cover = c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : `<span aria-hidden="true">${esc(c.grade || tf(c, 'title'))}</span>`;
     return `<a class="card course-card" href="#/course/${c.id}">
       <div class="course-cover">${cover}${badge}</div>
       <div class="course-body">
         <h3>${esc(tf(c, 'title'))}</h3>
-        <div class="meta">${c.subject ? esc(c.subject) + ' · ' : ''}${p.total} ${esc(t('lessons'))}</div>
+        <div class="meta">${c.subject && c.subject !== tf(c, 'title') ? esc(c.subject) + ', ' : ''}${p.total} ${esc(t('lessons'))}</div>
         ${STU() && p.total ? progressBar(p.percent) : ''}
       </div></a>`;
   }
 
   // ---------- Sahifalar ----------
   async function pageHome() {
-    let s = { courses: 0, lessons: 0, materials: 0, games: 0 };
-    try { s = await api('/api/stats'); } catch (e) { if (e.stale) throw e; }
-    // Faqat haqiqiy (bazadagi) raqamlar ko'rsatiladi
-    const statItems = [['courses', 'stat_courses'], ['lessons', 'stat_lessons'], ['materials', 'stat_materials'], ['games', 'stat_games']]
-      .filter(([k]) => s[k] > 0).map(([k, l]) => `<div class="stat"><b>${s[k]}</b><span>${esc(t(l))}</span></div>`).join('');
-
-    const problems = [1, 2, 3, 4, 5, 6].map((i) => {
-      const ic = [IC.doc, IC.lang, IC.pin, IC.chart, IC.it, IC.smile][i - 1];
-      return `<div class="card"><div class="icon">${ic}</div><h3>${esc(t('problem_' + i + '_t'))}</h3><p>${esc(t('problem_' + i + '_d'))}</p></div>`;
-    }).join('');
-
-    const offers = [['school', 'offer_school', IC.school, 'c1'], ['it', 'offer_it', IC.it, 'c2'], ['materials', 'offer_mat', IC.book, 'c3'], ['games', 'offer_games', IC.game, 'c4'], ['careers', 'offer_career', IC.chart, 'c2']]
-      .map(([r, k, ic, cls]) => `<div class="card offer-card ${cls}"><div class="icon">${ic}</div><h3>${esc(t(k + '_t'))}</h3><p>${esc(t(k + '_d'))}</p>
-        <div class="tags">${t(k + '_tags').split('|').map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>
-        <a class="more" href="#/${r}">${esc(t('learn_more'))} →</a></div>`).join('');
-
-    const journey = [1, 2, 3, 4, 5, 6].map(i => `<div class="card"><h3>${esc(t('journey_' + i + '_t'))}</h3><p>${esc(t('journey_' + i + '_d'))}</p></div>`).join('');
-
+    let s = { courses: 0, lessons: 0, materials: 0, games: 0 }, grades = [];
+    try { [s, grades] = await Promise.all([api('/api/stats'), api('/api/grades')]); } catch (e) { if (e.stale) throw e; }
+    const n = Object.fromEntries(grades.map(g => [g.grade, g.c]));
+    // Bosh sahifaning asosiy ishi: o'quvchi sinfini tanlab, darsga o'tadi
+    const tiles = Array.from({ length: 11 }, (_, i) => i + 1).map(g => `<li><a class="gr ${n[g] ? 'has' : ''}" href="#/school/${g}"><b>${g}</b><span class="${n[g] ? '' : 'sr-only'}">${esc(n[g] ? n[g] + ' ' + t('h_subjects') : t('h_soon'))}</span></a></li>`).join('');
+    // Sonlar faqat bazadan; nol bo'lsa ko'rsatilmaydi
+    const rows = [['it', 'nav_it', 'offer_it_d', 0], ['materials', 'nav_materials', 'offer_mat_d', s.materials], ['games', 'nav_games', 'offer_games_d', s.games], ['careers', 'nav_careers', 'offer_career_d', 0]]
+      .map(([r, k, d, c]) => `<li><a href="#/${r}"><b>${esc(t(k))}</b><span>${esc(t(d))}</span>${c ? `<em>${c}</em>` : ''}</a></li>`).join('');
+    const tools = [1, 2, 3, 4, 5].map(i => `<div><dt>${esc(t('h_p' + i + '_t'))}</dt><dd>${esc(t('h_p' + i + '_d'))}</dd></div>`).join('');
     main.innerHTML = `
-      <section class="hero"><div class="container">
-        <div>
-          <span class="kicker">${esc(t('hero_kicker'))}</span>
-          <h1>${esc(t('hero_title'))}</h1>
-          <p class="lead">${esc(t('hero_text'))}</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="${ME.user ? '#/school' : '#/register'}">${esc(t('hero_cta'))}</a>
-            <button type="button" class="btn btn-ghost" id="toOffer">${esc(t('hero_cta2'))}</button>
-          </div>
-          ${statItems ? `<div class="stats">${statItems}</div>` : ''}
-        </div>
-        <div class="hero-card" aria-hidden="true">
-          <h3>${esc(t('hero_card_title'))}</h3>
-          <div class="hero-step"><span class="num">1</span><span>${esc(t('hero_card_1'))}</span></div>
-          <div class="hero-step"><span class="num">2</span><span>${esc(t('hero_card_2'))}</span></div>
-          <div class="hero-step"><span class="num">3</span><span>${esc(t('hero_card_3'))}</span></div>
-          <div class="mini-bar"><span></span></div>
-        </div>
+      <section class="hero home-hero"><div class="container">
+        <h1>${esc(t('h_title'))}</h1><p class="lead">${esc(t('h_lead'))}</p>
+        <h2 id="grT">${esc(t('h_pick'))}</h2><ul class="grades" aria-labelledby="grT">${tiles}</ul>
       </div></section>
-
-      <section class="block alt"><div class="container">
-        <div class="section-head center"><span class="kicker">${esc(t('problem_kicker'))}</span><h2>${esc(t('problem_title'))}</h2></div>
-        <div class="grid g3">${problems}</div>
-      </div></section>
-
-      <section class="block" id="offer"><div class="container">
-        <div class="section-head center"><span class="kicker">${esc(t('offer_kicker'))}</span><h2>${esc(t('offer_title'))}</h2></div>
-        <div class="grid g5">${offers}</div>
-      </div></section>
-
-      <section class="block alt"><div class="container">
-        <div class="section-head center"><span class="kicker">${esc(t('portals_kicker'))}</span><h2>${esc(t('portals_title'))}</h2></div>
-        <div class="grid g2">${[['student', IC.school], ['teacher', IC.book]].map(([r, ic]) => `<div class="card offer-card portal-card">
-          <div class="icon">${ic}</div><h3>${esc(t('role_' + r))}</h3><p>${esc(t('portal_' + r + '_d'))}</p>
-          <a class="btn btn-primary btn-sm" style="margin-top:16px;align-self:flex-start" href="#/login/${r}">${esc(t('role_' + r))} ${esc(t('enter_as'))} →</a></div>`).join('')}</div>
-      </div></section>
-
-      <section class="block"><div class="container">
-        <div class="section-head"><span class="kicker">${esc(t('journey_kicker'))}</span><h2>${esc(t('journey_title'))}</h2></div>
-        <div class="grid g3 journey">${journey}</div>
-      </div></section>
-
-      <section class="block"><div class="container"><div class="phil">
-        <span class="kicker">${esc(t('phil_kicker'))}</span><h2>${esc(t('phil_title'))}</h2>
-        <div class="grid g3" style="margin-top:28px">
-          ${[1, 2, 3].map(i => `<div><h3>${esc(t('phil_' + i + '_t'))}</h3><p>${esc(t('phil_' + i + '_d'))}</p></div>`).join('')}
-        </div>
-      </div></div></section>
-
-      <section class="block" style="padding-top:0"><div class="container">
-        <div class="section-head"><span class="kicker">${esc(t('a11y_kicker'))}</span><h2>${esc(t('a11y_sec_title'))}</h2></div>
-        <ul class="checklist">${[1, 2, 3, 4, 5, 6].map(i => `<li>${esc(t('a11y_f' + i))}</li>`).join('')}</ul>
-      </div></section>
-
-      <section class="block" style="padding-top:0"><div class="container"><div class="cta">
-        <h2>${esc(t('cta_title'))}</h2><p>${esc(t('cta_text'))}</p>
-        <a class="btn btn-amber" href="${ME.user ? '#/school' : '#/register'}">${esc(ME.user ? t('hero_cta') : t('register'))}</a>
-      </div></div></section>`;
-    $('#toOffer').onclick = () => { const o = $('#offer'); o.scrollIntoView(); o.querySelector('a').focus({ preventScroll: true }); };
+      <section class="home-sec"><div class="container split"><h2>${esc(t('h_more'))}</h2><ul class="rows">${rows}</ul></div></section>
+      <section class="home-sec tint"><div class="container split"><div><h2>${esc(t('h_tools'))}</h2><p>${esc(t('h_try'))}</p>
+        <div class="try" role="group" aria-label="${esc(t('a11y_title'))}"><button type="button" class="btn btn-ghost" data-try="fsUp">${esc(t('a11y_bigger'))}</button><button type="button" class="btn btn-ghost" data-try="contrastBtn">${esc(t('a11y_contrast'))}</button><button type="button" class="btn btn-ghost" data-try="calmBtn">${esc(t('a11y_calm'))}</button></div></div>
+        <dl class="tools">${tools}</dl></div></section>
+      <section class="home-sec"><div class="container roles">${['student', 'teacher'].map(r => `<div><h2>${esc(t('h_' + r + '_t'))}</h2><p>${esc(t('h_' + r + '_d'))}</p>${ME.user ? '' : `<a class="btn ${r === 'student' ? 'btn-primary' : 'btn-ghost'}" href="#/register/${r}">${esc(t('h_' + r + '_b'))}</a>`}</div>`).join('')}</div></section>`;
+    main.querySelectorAll('[data-try]').forEach(b => { const o = $('#' + b.dataset.try); const sync = () => { if (o.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', o.getAttribute('aria-pressed')); }; sync(); b.onclick = () => { o.click(); sync(); }; });
   }
 
   async function pageSchool(grade) {
@@ -246,7 +188,7 @@
   async function pageGames() {
     const items = await api('/api/games');
     const cards = items.map(g => `<a class="card course-card" href="#/game/${g.id}">
-        <div class="course-cover" style="background:linear-gradient(135deg,var(--coral),var(--amber))">${g.cover ? `<img src="/media/${esc(g.cover)}" alt="">` : (gameIcon(g) ? `<span aria-hidden="true" style="font-size:4.5rem">${gameIcon(g)}</span>` : `<span aria-hidden="true" style="width:64px">${IC.game}</span>`)}</div>
+        <div class="course-cover" data-game>${g.cover ? `<img src="/media/${esc(g.cover)}" alt="">` : (gameIcon(g) ? `<span aria-hidden="true" style="font-size:4.5rem">${gameIcon(g)}</span>` : `<span aria-hidden="true" style="width:64px">${IC.game}</span>`)}</div>
         <div class="course-body"><h3>${esc(tf(g, 'title'))}</h3>${tf(g, 'desc') ? `<p class="meta">${esc(tf(g, 'desc'))}</p>` : ''}<span class="btn btn-amber btn-sm" style="align-self:flex-start;margin-top:auto">${esc(t('play'))}</span></div></a>`).join('');
     main.innerHTML = pageHead(t('games_title'), t('games_sub')) + `<div class="container">
       ${items.length ? `<div class="grid g3">${cards}</div>` : emptyBox('empty_games')}</div>`;
