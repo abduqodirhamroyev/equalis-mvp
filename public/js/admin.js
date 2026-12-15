@@ -175,7 +175,7 @@
               <button type="button" role="radio" data-src="file" aria-selected="false">Video fayl yuklash</button>
             </div></div>
           <div class="field" data-srcpane="youtube"><label for="yt_url">YouTube havolasi</label><input id="yt_url" name="youtube_url" type="url" placeholder="https://www.youtube.com/watch?v=... yoki https://youtu.be/..."><small>Video saytning o'zida ochiladi. YouTube'da video "Ommaviy" yoki "Havola orqali" (Unlisted) bo'lishi va joylashtirishga ruxsat berilgan bo'lishi kerak.</small></div>
-          <div class="field" data-srcpane="file" hidden><label>Video fayl (MP4, WEBM, OGG, MOV, M4V — 150 MB gacha)</label><input type="file" name="video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.m4v,.mov"></div>
+          <div class="field" data-srcpane="file" hidden><label>Video fayl (MP4 yoki WEBM, 500 MB gacha)</label><input type="file" name="video" accept=".mp4,.webm"></div>
           <button class="btn btn-primary" id="lessonBtn">Qo'shish</button>
           ${bar('lessonBar')}
         </form>
@@ -184,7 +184,7 @@
       <div class="panel"><h2>Videodarslar (${lessons.length})</h2>
         ${lessons.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Sarlavha</th><th>Manba / hajmi</th><th>Qo'shilgan</th><th></th></tr></thead><tbody>
           ${lessons.map(l => `<tr><td>${l.position}</td><td><b>${esc(l.title_uz)}</b></td><td>${l.youtube_id ? '<span class="pill">YouTube</span>' : fmtSize(l.video_size)}</td><td>${fmtDate(l.created_at)}</td>
-            <td class="actions"><a class="btn btn-ghost btn-sm" href="${l.youtube_id ? '/#/lesson/' + l.id : '/media/' + esc(l.video)}" target="_blank">Ko'rish</a>
+            <td class="actions"><a class="btn btn-ghost btn-sm" href="${l.youtube_id ? '/#/lesson/' + l.id : '/#/lesson/' + l.id}" target="_blank">Ko'rish</a>
             <button class="btn btn-ghost btn-sm" data-edit="${l.id}">Tahrirlash</button>
             <button class="btn btn-danger btn-sm" data-del="${l.id}">O'chirish</button></td></tr>`).join('')}
         </tbody></table></div>` : `<p class="hint">Bu kursga hali videodars yuklanmagan.</p>`}
@@ -206,7 +206,7 @@
       } else {
         fd.delete('youtube_url');
         if (!f) { toast('Video faylni tanlang.', true); return; }
-        if (f.size > 150 * MB) { toast('Video hajmi 150 MB dan oshmasligi kerak.', true); return; }
+        if (f.size > 500 * MB) { toast('Video hajmi 500 MB dan oshmasligi kerak.', true); return; }
       }
       $('#lessonBtn').disabled = true;
       try { await upload(`/api/admin/courses/${c.id}/lessons`, fd, 'POST', p => setBar('lessonBar', p)); toast("Videodars qo'shildi"); viewLessons(c.id); }
@@ -321,8 +321,8 @@
     main.innerHTML = `<h1>Foydalanuvchilar</h1><div class="panel">
       ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ism</th><th>Email</th><th>Turi</th><th>Bog'lanishlar</th><th>Ro'yxatdan o'tgan</th><th>Boshlagan darslar</th><th>O'rtacha progress</th><th>Holat</th><th></th></tr></thead><tbody>
         ${list.map(u => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td><span class="pill">${({ student: "O'quvchi", teacher: "O'qituvchi" })[u.role] || u.role}</span></td><td>${u.links ? `<button class="btn btn-ghost btn-sm" data-links="${u.id}">${u.links} ta</button>` : '—'}</td><td>${fmtDate(u.created_at)}</td><td>${u.lessons_started}</td><td>${u.avg_percent}%</td>
-          <td>${u.blocked ? '<span class="pill off">Bloklangan</span>' : '<span class="pill ok">Faol</span>'}</td>
-          <td class="actions"><button class="btn btn-ghost btn-sm" data-prog="${u.id}">Progress</button>
+          <td>${u.blocked ? '<span class="pill off">Bloklangan</span>' : u.role === 'teacher' && !u.approved ? '<span class="pill off">Tasdiq kutmoqda</span>' : '<span class="pill ok">Faol</span>'}${u.guardian_consent_at ? `<br><span class="hint">Ota-ona roziligi: ${esc(u.guardian_name)}, ${fmtDate(u.guardian_consent_at)}</span>` : ''}</td>
+          <td class="actions">${u.role === 'teacher' ? `<button class="btn ${u.approved ? 'btn-ghost' : 'btn-primary'} btn-sm" data-appr="${u.id}" data-state="${u.approved}">${u.approved ? 'Tasdiqni bekor qilish' : 'Tasdiqlash'}</button>` : ''}<button class="btn btn-ghost btn-sm" data-prog="${u.id}">Progress</button>
           <button class="btn btn-ghost btn-sm" data-block="${u.id}" data-state="${u.blocked}">${u.blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button>
           <button class="btn btn-danger btn-sm" data-del="${u.id}">O'chirish</button></td></tr>`).join('')}
       </tbody></table></div>` : `<p class="hint">Hozircha ro'yxatdan o'tgan foydalanuvchilar yo'q.</p>`}</div>`;
@@ -339,6 +339,7 @@
         ${rows.map(r => `<tr><td>${esc(r.observer)}<br><span class="hint">${esc(r.observer_email)}</span></td><td>${esc(r.student)}<br><span class="hint">${esc(r.student_email)}</span></td><td>${r.status === 'approved' ? 'Tasdiqlangan' : r.status === 'pending' ? 'Kutilmoqda' : 'Rad etilgan'}</td></tr>`).join('')}
         </tbody></table></div>`);
     });
+    main.querySelectorAll('[data-appr]').forEach(b => b.onclick = async () => { await api(`/api/admin/users/${b.dataset.appr}/approve`, { method: 'POST', body: JSON.stringify({ approved: b.dataset.state !== '1' }) }); toast('Holat yangilandi'); viewUsers(); });
     main.querySelectorAll('[data-block]').forEach(b => b.onclick = async () => {
       await api(`/api/admin/users/${b.dataset.block}/block`, { method: 'POST', body: JSON.stringify({ blocked: b.dataset.state !== '1' }) });
       toast('Holat yangilandi'); viewUsers();
@@ -347,6 +348,22 @@
       if (!confirm("Foydalanuvchi va uning progressi o'chirilsinmi?")) return;
       await api('/api/admin/users/' + b.dataset.del, { method: 'DELETE' }); toast("O'chirildi"); viewUsers();
     });
+  }
+
+  async function viewModeration() {
+    const list = await api('/api/admin/teacher-lessons');
+    main.innerHTML = `<h1>Barcha darslar</h1><div class="panel">${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mavzu</th><th>Sinf / fan</th><th>Bob</th><th>O'qituvchi</th><th>Holat</th><th></th></tr></thead><tbody>
+      ${list.map(l => `<tr><td><b>${esc(l.title_uz)}</b></td><td>${l.grade ? l.grade + '-sinf · ' : ''}${esc(l.subject)}</td><td>${esc(l.chapter)}</td><td>${esc(l.teacher || 'Admin')}</td><td>${l.hidden ? '<span class="pill off">Yashirilgan</span>' : l.status === 'draft' ? '<span class="pill">Qoralama</span>' : '<span class="pill ok">Saytda</span>'}</td>
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="/#/lesson/${l.id}" target="_blank">Ko'rish</a><button class="btn btn-ghost btn-sm" data-hide="${l.id}" data-state="${l.hidden}">${l.hidden ? "Ko'rsatish" : 'Yashirish'}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">Hozircha dars yo\'q.</p>'}</div>`;
+    main.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => { await api(`/api/admin/lessons/${b.dataset.hide}/hidden`, { method: 'POST', body: JSON.stringify({ hidden: b.dataset.state !== '1' }) }); toast('Holat yangilandi'); viewModeration(); });
+  }
+
+  async function viewTaxonomy() {
+    const list = await api('/api/admin/taxonomy');
+    main.innerHTML = `<h1>Sinf / fan / bob ro'yxati</h1><div class="panel"><p class="hint">O'qituvchi dars yaratganda shu ro'yxatdan tanlaydi.</p><form id="taxForm"><div class="row"><div class="field"><label for="tx_g">Sinf *</label><select id="tx_g" name="grade" required>${gradeOptions()}</select></div><div class="field"><label for="tx_s">Fan *</label><input id="tx_s" name="subject" required maxlength="100"></div><div class="field"><label for="tx_c">Bob (ixtiyoriy)</label><input id="tx_c" name="chapter" maxlength="200"></div></div><button class="btn btn-primary">Qo'shish</button></form></div>
+      <div class="panel">${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sinf</th><th>Fan</th><th>Bob</th><th></th></tr></thead><tbody>${list.map(x => `<tr><td>${x.grade}-sinf</td><td>${esc(x.subject)}</td><td>${esc(x.chapter) || '—'}</td><td class="actions"><button class="btn btn-danger btn-sm" data-dt="${x.id}">O'chirish</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">Ro\'yxat hozircha bo\'sh.</p>'}</div>`;
+    $('#taxForm').onsubmit = async (e) => { e.preventDefault(); try { await api('/api/admin/taxonomy', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); toast("Qo'shildi"); viewTaxonomy(); } catch (err) { toast(errMsg(err.message), true); } };
+    main.querySelectorAll('[data-dt]').forEach(b => b.onclick = async () => { await api('/api/admin/taxonomy/' + b.dataset.dt, { method: 'DELETE' }); viewTaxonomy(); });
   }
 
   function viewSettings() {
@@ -377,6 +394,8 @@
       else if (v === 'games') await viewGames();
       else if (v === 'users') await viewUsers();
       else if (window.ADMIN_EXT && window.ADMIN_EXT[v]) await window.ADMIN_EXT[v](arg);
+      else if (v === 'moderation') await viewModeration();
+      else if (v === 'taxonomy') await viewTaxonomy();
       else if (v === 'settings') viewSettings();
       else await viewDashboard();
     } catch (e) { if (e.message !== 'admin_required') main.innerHTML = `<p class="error">${esc(errMsg(e.message))}</p>`; }
