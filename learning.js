@@ -533,5 +533,6 @@ module.exports = function learning(app, db, h) {
   });
   app.delete('/api/admin/taxonomy/:id', requireAdmin, (req, res) => { db.prepare('DELETE FROM taxonomy WHERE id = ?').run(req.params.id); res.json({ ok: true }); });
 
+  if (process.env.SEED !== '0') require('./seed')(db, findCourse);
   return { lessonView, deleteLesson, deleteUser, studentLessons, needsHelp: M.needsHelp };
 };
