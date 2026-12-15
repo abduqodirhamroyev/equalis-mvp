@@ -109,7 +109,8 @@
     const tools = [1, 2, 3, 4, 5].map(i => `<div><dt>${esc(t('h_p' + i + '_t'))}</dt><dd>${esc(t('h_p' + i + '_d'))}</dd></div>`).join('');
     main.innerHTML = `
       <section class="hero home-hero"><div class="container">
-        <h1>${esc(t('h_title'))}</h1><p class="lead">${esc(t('h_lead'))}</p>
+        <h1 class="sr-only">${esc(t('h_title'))}</h1>
+        <figure class="quote"><blockquote>${esc(t('h_quote'))}</blockquote><figcaption><b>${esc(t('h_quote_by'))}</b><span>${esc(t('h_quote_src'))}</span></figcaption></figure>
         <h2 id="grT">${esc(t('h_pick'))}</h2><ul class="grades" aria-labelledby="grT">${tiles}</ul>
       </div></section>
       <section class="home-sec"><div class="container split"><h2>${esc(t('h_more'))}</h2><ul class="rows">${rows}</ul></div></section>
