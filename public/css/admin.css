@@ -51,3 +51,5 @@ dialog .panel { margin: 0; border: 0; }
   .kpis, .row { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 560px) { .kpis, .row, .row.two { grid-template-columns: 1fr; } }
+
+body.admin { background: #F5F7FC; } .kpi, .panel { border-radius: 6px; } .admin-side nav a { border-radius: 4px; } .tbl th { text-transform: none; letter-spacing: 0; } .admin-side .logo b { color: #fff; }
