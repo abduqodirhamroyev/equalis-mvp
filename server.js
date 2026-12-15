@@ -379,7 +379,7 @@ app.get('/api/courses', (req, res) => {
 });
 
 app.get('/api/grades', (req, res) => {
-  const rows = db.prepare(`SELECT grade, COUNT(*) c FROM courses WHERE category = 'school' AND published = 1 AND grade IS NOT NULL GROUP BY grade`).all();
+  const rows = db.prepare(`SELECT grade, COUNT(*) c FROM courses WHERE category = 'school' AND published = 1 AND grade IS NOT NULL AND EXISTS (SELECT 1 FROM live_lessons l WHERE l.course_id = courses.id) GROUP BY grade`).all();
   res.json(rows);
 });
 
