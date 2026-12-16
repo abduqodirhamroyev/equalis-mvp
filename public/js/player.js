@@ -142,9 +142,9 @@
     function ask(q) {
       asked.add(q.id); returnFocus = pl.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body ? $('#plPlay') : document.activeElement;
       open = q; M.pause(); syncSide(true); flush();
-      qBox.innerHTML = `<div class="pl-q-in"><p class="meta">${esc(t('question'))}, ${mmss(q.at_sec)}. ${esc(t('q_no_hurry'))}</p><h2 id="qTxt" tabindex="-1">${esc(q.text)}</h2>
+      qBox.innerHTML = `<div class="pl-q-in"><p class="meta">${esc(t('question'))}, ${mmss(q.at_sec)}. ${esc(t('q_no_hurry'))}</p><h2 id="qTxt" tabindex="-1">${esc(tc(q.text))}</h2>
         ${q.has_audio ? `<audio controls preload="none" aria-label="${esc(t('q_audio'))}" src="/api/questions/${q.id}/audio"></audio>` : ''}
-        <div class="pl-opts">${q.options.map((o, i) => `<button type="button" class="pl-opt" data-o="${i}">${esc(o)}</button>`).join('')}</div>
+        <div class="pl-opts">${q.options.map((o, i) => `<button type="button" class="pl-opt" data-o="${i}">${esc(tc(o))}</button>`).join('')}</div>
         <div id="qRes" role="status" aria-live="assertive"></div>
         <div class="actions-s" id="qAct"><button type="button" class="btn btn-ghost btn-sm" id="qExp">${esc(t('q_explain'))}</button><button type="button" class="btn btn-ghost btn-sm" id="qLat">${esc(t('q_later'))}</button></div></div>`;
       qBox.hidden = false; $('#qTxt').focus();

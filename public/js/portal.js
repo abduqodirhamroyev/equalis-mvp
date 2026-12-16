@@ -210,7 +210,7 @@
         <section class="panel-s"><h2>${esc(t('g_report'))}</h2>${window.EQ_LEARN.lessonRows(o.lessons)}</section>
         <div class="grid g2">
           <section class="panel-s"><h2>${esc(t('completed_lessons'))}</h2>
-            ${o.completedLessons.length ? `<ul class="plain">${o.completedLessons.map(l => `<li>✓ <b>${esc(tf(l, 'title'))}</b><br><span class="meta">${esc(LANG === 'ru' ? (l.course_ru || l.course_uz) : LANG === 'en' ? (l.course_en || l.course_uz) : l.course_uz)} · ${fmtDate(l.updated_at)}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
+            ${o.completedLessons.length ? `<ul class="plain">${o.completedLessons.map(l => `<li>✓ <b>${esc(tf(l, 'title'))}</b><br><span class="meta">${esc(LANG === 'ru' ? (l.course_ru || tc(l.course_uz)) : LANG === 'en' ? (l.course_en || tc(l.course_uz)) : l.course_uz)} · ${fmtDate(l.updated_at)}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
           </section>
           <section class="panel-s"><h2>${esc(t('certificates'))}</h2>
             ${o.certificates.length ? o.certificates.map(certCard).join('') : `<p class="meta">${esc(t('no_certs'))}</p>`}

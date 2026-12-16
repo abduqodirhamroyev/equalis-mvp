@@ -221,11 +221,11 @@ window.I18N = {
   const saved = (() => { try { return localStorage.getItem('eq_lang'); } catch (e) { return null; } })();
   window.LANG = ['uz', 'ru', 'en'].includes(saved) ? saved : 'uz';
   // O'zbekcha imlo: o' g' harflari ʻ bilan, tutuq belgisi ʼ bilan chiqadi (bazada oddiy ' yozilgan bo'lsa ham)
-  window.uzq = (s) => String(s).replace(/([oOgG])['’‘`](?=\p{L})/gu, '$1ʻ').replace(/(\p{L})['’‘`](?=\p{L})/gu, '$1ʼ');
+  window.uzq = (s) => String(s).replace(/([oOgG])['’‘`](?=\p{L})/gu, '$1ʻ').replace(/(\p{L})['’‘`](?=\p{L})(?!(?<=n.)t(?!\p{L}))/gu, '$1ʼ');
   const cache = {};
   window.t = (k) => { if (I18N[LANG] && LANG !== 'uz' && I18N[LANG][k]) return I18N[LANG][k]; const s = I18N.uz[k]; return s ? cache[k] || (cache[k] = uzq(s)) : k; };
   window.setLang = (l) => { window.LANG = l; try { localStorage.setItem('eq_lang', l); } catch (e) {} document.documentElement.lang = l; };
   // Kontent maydonlari: tanlangan tildagi matn bo'lmasa, o'zbekchasi ko'rsatiladi
-  window.tf = (obj, field) => { if (!obj) return ''; const o = LANG !== 'uz' && obj[field + '_' + LANG]; return o || (obj[field + '_uz'] ? uzq(obj[field + '_uz']) : ''); };
+  window.tf = (obj, field) => { if (!obj) return ''; const o = LANG !== 'uz' && obj[field + '_' + LANG]; return o || (obj[field + '_uz'] ? tc(obj[field + '_uz']) : ''); };
   document.documentElement.lang = window.LANG;
 })();

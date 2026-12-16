@@ -3,7 +3,7 @@
   'use strict';
   const E = window.EQ, { esc, t, tf, $ } = E, P = window.EQ_PLAYER, I = window.ICON;
   const LEAD = 12; // savoldan shuncha soniya oldin boshlanadi
-  const gradeL = (g) => `${g}-${t('grade')}`;
+  const gradeL = gradeName;
   const subj = (c) => tf(c, 'title');
   const still = () => document.body.classList.contains('calm') || matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection && navigator.connection.saveData);
 
@@ -15,8 +15,8 @@
       <div class="demo-bar"><button type="button" class="demo-play" id="demoPlay" aria-label="${esc(t('pl_play'))}">${I.play}</button>
         <div class="tl" aria-hidden="true"><span class="tl-fill" id="demoFill"></span>${l.marks.map((m, i) => `<i class="${i ? '' : 'first'}" style="left:${(m / d * 100).toFixed(2)}%"></i>`).join('')}</div>
         <span class="demo-time" id="demoTime">${P.mmss(l.question.at_sec)} / ${P.mmss(d)}</span></div>
-      <div class="demo-q" id="demoQ"><p class="demo-at">${esc(t('h_at').replace('{t}', P.mmss(l.question.at_sec)))}</p><p class="demo-text" id="demoText">${esc(LANG === 'uz' ? uzq(l.question.text) : l.question.text)}</p>
-        <div class="demo-opts" role="group" aria-labelledby="demoText">${l.question.options.map((o, i) => `<button type="button" data-o="${i}">${esc(o)}</button>`).join('')}</div>
+      <div class="demo-q" id="demoQ"><p class="demo-at">${esc(t('h_at').replace('{t}', P.mmss(l.question.at_sec)))}</p><p class="demo-text" id="demoText">${esc(tc(l.question.text))}</p>
+        <div class="demo-opts" role="group" aria-labelledby="demoText">${l.question.options.map((o, i) => `<button type="button" data-o="${i}">${esc(tc(o))}</button>`).join('')}</div>
         <div class="demo-res" id="demoRes" role="status" aria-live="polite"><span class="hint">${esc(t('q_no_hurry'))}</span></div></div>
       <figcaption>${l.grade ? esc(gradeL(l.grade)) + ', ' : ''}${esc(tf(l, 'title'))}.${isl ? ' ' + esc(t('h_isl')) : ''}${src ? ' ' + esc(t('h_src')) + ' ' + esc(src[1]) + '.' : ''}</figcaption></figure>`;
   }
@@ -61,7 +61,7 @@
     return () => { dead = true; clearInterval(timer); if (p && p.destroy) try { p.destroy(); } catch (e) {} };
   }
 
-  const tile = (c) => `<li><a class="subj" href="#/course/${c.id}"><span class="subj-art">${c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : subjectArt(c.subject, c.title_uz)}</span><span><b>${esc(subj(c))}</b><small>${c.lessons} ${esc(t('h_nlesson'))}</small></span></a></li>`;
+  const tile = (c) => `<li><a class="subj" href="#/course/${c.id}"><span class="subj-art">${c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : subjectArt(c.subject, c.title_uz)}</span><span><b>${esc(subj(c))}</b><small>${esc(nLessons(c.lessons))}</small></span></a></li>`;
   // 2, 4, 6, 7, 8 -> "2, 4, 6–8"
   const ranges = (a) => { const o = []; a.forEach(n => { const l = o[o.length - 1]; if (l && l[1] === n - 1) l[1] = n; else o.push([n, n]); }); return o.map(([x, y]) => x === y ? x : y === x + 1 ? `${x}, ${y}` : `${x}–${y}`).join(', '); };
 
