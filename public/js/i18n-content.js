@@ -3,6 +3,11 @@
 (function () {
   'use strict';
   const D = {
+    // O'zimiz suratga olgan dars
+    "Tabiatshunoslik faniga kirish": ["Введение в природоведение", "Introduction to nature studies"],
+    "Qattiq moddaga misol qaysi?": ["Что из этого твёрдое вещество?", "Which one is a solid?"], "Suv": ["Вода", "Water"], "Tosh": ["Камень", "Stone"], "Havo": ["Воздух", "Air"],
+    "Suyuq modda qaysi shaklni oladi?": ["Какую форму принимает жидкость?", "What shape does a liquid take?"], "Idish shaklini": ["Форму сосуда", "The shape of its container"], "Doim bitta shaklni": ["Всегда одну форму", "Always the same shape"], "Shar shaklini": ["Форму шара", "The shape of a ball"],
+    "Gazsimon moddaga misol qaysi?": ["Что из этого газ?", "Which one is a gas?"], "Kitob": ["Книга", "Book"], "Sut": ["Молоко", "Milk"],
     // Fanlar
     "Matematika": ["Математика", "Mathematics"], "Algebra": ["Алгебра", "Algebra"], "Geometriya": ["Геометрия", "Geometry"],
     "Ona tili": ["Родной язык", "Uzbek language"], "O'zbek tili": ["Узбекский язык", "Uzbek language"], "Adabiyot": ["Литература", "Literature"], "O'qish": ["Чтение", "Reading"], "O'qish savodxonligi": ["Читательская грамотность", "Reading literacy"], "Ona tili va o'qish savodxonligi": ["Родной язык и чтение", "Uzbek language and reading"], "Alifbe": ["Азбука", "Alphabet"],
