@@ -360,6 +360,28 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
+// Bosh sahifa: namuna dars, undagi birinchi savol (javobsiz) va darsi bor kurslar
+const featured = () => db.prepare(`SELECT l.*, c.grade, c.subject, q.id qid, q.at_sec, q.text, q.options, q.correct FROM live_lessons l
+  JOIN courses c ON c.id = l.course_id AND c.published = 1 JOIN lesson_questions q ON q.lesson_id = l.id AND q.kind = 'video'
+  WHERE l.youtube_id IS NOT NULL AND l.youtube_id <> '' ORDER BY l.id, q.at_sec LIMIT 1`).get();
+app.get('/api/home', (req, res) => {
+  const n = (sql) => db.prepare(sql).get().c;
+  const f = featured();
+  res.json({
+    lesson: f ? { id: f.id, title_uz: f.title_uz, title_ru: f.title_ru, title_en: f.title_en, desc_uz: f.desc_uz, youtube_id: f.youtube_id, duration: f.duration, grade: f.grade, subject: f.subject,
+      question: { at_sec: f.at_sec, text: f.text, options: JSON.parse(f.options) },
+      marks: db.prepare("SELECT at_sec FROM lesson_questions WHERE lesson_id = ? AND kind = 'video' ORDER BY at_sec").all(f.id).map(x => x.at_sec),
+      tests: db.prepare("SELECT COUNT(*) c FROM lesson_questions WHERE lesson_id = ? AND kind = 'test'").get(f.id).c } : null,
+    courses: db.prepare(`SELECT id, category, grade, subject, title_uz, title_ru, title_en, cover, (SELECT COUNT(*) FROM live_lessons l WHERE l.course_id = courses.id) lessons
+      FROM courses WHERE published = 1 ORDER BY category DESC, grade, id`).all().filter(c => c.lessons),
+    games: db.prepare('SELECT id, title_uz, title_ru, title_en, url, cover FROM games ORDER BY id LIMIT 4').all(),
+    games_total: n('SELECT COUNT(*) c FROM games'), materials: n("SELECT COUNT(*) c FROM materials WHERE audience IN ('all','students')"),
+    vacancies: n('SELECT COUNT(*) c FROM vacancies WHERE published = 1')
+  });
+});
+// Faqat namuna savol tekshiriladi, natija saqlanmaydi
+app.post('/api/home/answer', (req, res) => { const f = featured(); f ? res.json({ correct: Number(req.body.choice) === f.correct }) : res.status(404).json({ error: 'not_found' }); });
+
 function courseProgress(userId, courseId) {
   const total = db.prepare('SELECT COUNT(*) c FROM live_lessons WHERE course_id = ?').get(courseId).c;
   if (!userId || !total) return { total, percent: 0, completed: 0 };
@@ -707,6 +729,8 @@ for (const r of ['student', 'teacher']) app.get('/' + r, (req, res) => {
   res.sendFile(INDEX);
 });
 app.get('/healthz', (req, res) => res.json({ ok: true }));
+// O'yinlar sandbox iframe ichida ochiladi: shrift ularga ham yuklanishi uchun
+app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '30d', setHeaders: (r) => r.setHeader('Access-Control-Allow-Origin', '*') }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 
