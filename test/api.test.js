@@ -102,3 +102,11 @@ test('namuna darslarning hamma matni rus va ingliz tiliga tarjima qilingan', () 
   const left = [...new Set(miss)]; if (process.env.SHOW) console.log(left);
   g.LANG = 'ru'; assert.equal(g.tf({ title_uz: "O\u02bbqish fani" }, 'title'), 'Чтение'); assert.equal(g.nLessons(3), '3 урока');
 });
+
+test('bosh sahifa lavhasi: faqat admin yuklaydi, fayl turi tekshiriladi', async () => {
+  const put = (c, b, type) => c('PUT', '/api/admin/hero', b, { 'content-type': type });
+  const webm = require('fs').readFileSync(__dirname + '/fixtures/lesson.webm');
+  assert.equal((await put(S.client(), webm, 'video/webm')).status, 401); assert.equal((await put(S.admin, Buffer.from('MZ yolgon fayl'), 'video/mp4')).status, 400);
+  assert.equal((await S.client()('GET', '/api/home/video')).status, 404); assert.equal((await put(S.admin, webm, 'video/webm')).status, 200); assert.equal((await S.client()('GET', '/api/home/video')).status, 200);
+  assert.equal((await S.admin('DELETE', '/api/admin/hero')).status, 200); assert.equal((await S.client()('GET', '/api/home/video')).status, 404);
+});
