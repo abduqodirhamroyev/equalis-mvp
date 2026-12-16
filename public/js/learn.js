@@ -9,8 +9,8 @@
   const pill = (pre, s) => `<span class="pill-s s-${esc(s)}"><span aria-hidden="true">${ICON[s] || ''}</span> ${esc(t(pre + s))}</span>`;
   const statePill = (s) => pill('st_', s), levelPill = (s) => pill('lv_', s);
   const pct = (p) => `<span class="pct"><span class="progress" aria-hidden="true"><span style="width:${p}%"></span></span> ${p}%</span>`;
-  const subjectName = (x) => (LANG === 'ru' && x.course_ru) || (LANG === 'en' && x.course_en) || x.course_uz;
-  const gradeL = (g) => g ? `${g}-${esc(t('grade'))}` : '';
+  const subjectName = (x) => (LANG === 'ru' && x.course_ru) || (LANG === 'en' && x.course_en) || tc(x.course_uz);
+  const gradeL = (g) => g ? `${esc(gradeName(g))}` : '';
   // O'chirish ikki bosishda tasdiqlanadi (brauzer oynasisiz, ekran o'quvchiga qulay)
   function confirmBtn(b, fn) { const label = b.textContent; b.onclick = () => { if (b.dataset.sure) return fn(); b.dataset.sure = 1; b.textContent = t('confirm_del'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = label; } }, 5000); }; }
 
@@ -22,14 +22,14 @@
     const stu = !!me() && me().role === 'student'; const needs = (me() && me().needs) || [];
     const vq = l.locked ? [] : l.questions.filter(q => q.kind === 'video'), tq = l.locked ? [] : l.questions.filter(q => q.kind === 'test');
     const back = c ? `#/course/${c.id}` : '#/dashboard';
-    main().innerHTML = `<div class="container lesson-page"><div class="crumbs"><a href="${back}">← ${esc(c ? tf(c, 'title') : t('nav_dashboard'))}</a>${l.chapter ? ` · ${esc(l.chapter)}` : ''}</div>
+    main().innerHTML = `<div class="container lesson-page"><div class="crumbs"><a href="${back}">← ${esc(c ? tf(c, 'title') : t('nav_dashboard'))}</a>${l.chapter ? ` · ${esc(tc(l.chapter))}` : ''}</div>
       <h1 class="h-lesson">${esc(tf(l, 'title'))}</h1>${l.status === 'draft' ? `<p class="notice">${esc(t('t_draft'))} · <a href="#/teach/${l.id}">${esc(t('t_edit'))}</a></p>` : ''}
       <div class="player-layout"><div>
         ${l.locked ? `<div class="locked">${list[i] && list[i].youtube_id ? `<img src="https://i.ytimg.com/vi/${esc(list[i].youtube_id)}/hq2.jpg" alt="">` : subjectArt(c && c.subject, c && c.title_uz)}<div><p>${esc(t('login_to_watch'))}</p><a class="btn btn-amber" href="#/register/student">${esc(t('register'))}</a><a class="btn btn-ghost" href="#/login/student">${esc(t('login'))}</a></div></div>`
           : l.video_url || l.youtube_id ? '<div id="playerHost"></div>' : E.emptyBox('err_video_required')}
         ${stu ? `<div id="lessonProg" class="lesson-prog">${E.progressBar(l.progress.percent, t('lesson_progress'))}</div>` : ''}
         ${tf(l, 'desc') ? `<p class="prose">${esc(tf(l, 'desc')).replace(/\n/g, '<br>')}</p>` : ''}
-        ${l.simple_text ? `<details class="panel-s" ${needs.includes('simple') ? 'open' : ''}><summary><h2>${esc(t('simple_text'))}</h2></summary><p class="prose">${esc(l.simple_text).replace(/\n/g, '<br>')}</p></details>` : ''}
+        ${l.simple_text ? `<details class="panel-s" ${needs.includes('simple') ? 'open' : ''}><summary><h2>${esc(t('simple_text'))}</h2></summary><p class="prose">${esc(tc(l.simple_text)).replace(/\n/g, '<br>')}</p></details>` : ''}
         ${vq.length ? `<section class="panel-s"><h2>${esc(t('in_video_q'))}</h2><ul class="plain" id="vqList"></ul></section>` : ''}
         ${tq.length ? `<section class="panel-s" id="testSec"></section>` : ''}
         <div class="actions-s" style="margin-top:18px">${prev ? `<a class="btn btn-ghost btn-sm" href="#/lesson/${prev.id}">${esc(t('prev_lesson'))}</a>` : ''}${next ? `<a class="btn btn-primary btn-sm" href="#/lesson/${next.id}">${esc(t('next_lesson'))}</a>` : ''}</div>
@@ -39,7 +39,7 @@
       </aside></div></div>`;
     if (l.locked) return;
     let player = null;
-    const drawQ = () => { const u = $('#vqList'); if (!u) return; u.innerHTML = vq.map(q => `<li class="req-row"><span><b>${P.mmss(q.at_sec)}</b> ${esc(q.text)}<br><span class="meta">${q.answered ? (q.answered.correct ? '✓ ' + esc(t('q_correct')) : '↺ ' + esc(t('q_wrong'))) : esc(t('q_unanswered'))}</span></span>
+    const drawQ = () => { const u = $('#vqList'); if (!u) return; u.innerHTML = vq.map(q => `<li class="req-row"><span><b>${P.mmss(q.at_sec)}</b> ${esc(tc(q.text))}<br><span class="meta">${q.answered ? (q.answered.correct ? '✓ ' + esc(t('q_correct')) : '↺ ' + esc(t('q_wrong'))) : esc(t('q_unanswered'))}</span></span>
       ${stu && !(q.answered && q.answered.correct) ? `<button type="button" class="btn btn-ghost btn-sm" data-q="${q.id}">${esc(t('q_answer'))}</button>` : ''}</li>`).join('');
       u.querySelectorAll('[data-q]').forEach(b => b.onclick = () => player && player.openQuestion(+b.dataset.q)); };
     drawQ();
@@ -52,8 +52,8 @@
   function drawTest(l, tq, stu, last) {
     const s = $('#testSec');
     const res = (r) => `<p class="result ${r.level === 'mastered' ? 'good' : 'try'}">${esc(t('test_result'))}: <b>${r.score}%</b> ${levelPill(r.level)}</p>`;
-    s.innerHTML = `<h2>${esc(t('lesson_test'))}</h2>${last ? res(last) : ''}<form id="ltForm" class="quiz">${tq.map((q, i) => `<fieldset class="q-card"><legend><b>${i + 1}.</b> ${esc(q.text)}</legend>${q.has_audio ? `<audio controls preload="none" aria-label="${esc(t('q_audio'))}" src="/api/questions/${q.id}/audio"></audio>` : ''}
-      ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${q.id}" value="${j}"> <span>${esc(o)}</span></label>`).join('')}</fieldset>`).join('')}
+    s.innerHTML = `<h2>${esc(t('lesson_test'))}</h2>${last ? res(last) : ''}<form id="ltForm" class="quiz">${tq.map((q, i) => `<fieldset class="q-card"><legend><b>${i + 1}.</b> ${esc(tc(q.text))}</legend>${q.has_audio ? `<audio controls preload="none" aria-label="${esc(t('q_audio'))}" src="/api/questions/${q.id}/audio"></audio>` : ''}
+      ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${q.id}" value="${j}"> <span>${esc(tc(o))}</span></label>`).join('')}</fieldset>`).join('')}
       <div id="ltRes" role="status" aria-live="polite"></div>${stu ? `<button class="btn btn-primary">${esc(t('check_answers'))}</button>` : ''}</form>`;
     $('#ltForm').onsubmit = async (e) => {
       e.preventDefault(); const answers = {}; tq.forEach(q => { const v = e.target['q' + q.id].value; if (v !== '') answers[q.id] = +v; });
@@ -66,7 +66,7 @@
     const d = await api('/api/me/learning');
     el.innerHTML = `${d.continue ? `<section class="continue"><div><span class="meta">${gradeL(d.continue.grade)} ${esc(subjectName(d.continue))}</span><h2>${esc(tf(d.continue, 'title'))}</h2>${pct(d.continue.percent)}</div><a class="btn btn-amber" href="#/lesson/${d.continue.id}">${esc(t('continue_lesson'))}</a></section>` : ''}
       <div class="grid g2"><section class="panel-s"><h2>${esc(t('subject_results'))}</h2>${d.subjects.length ? `<div class="tbl-wrap"><table class="tbl-s"><thead><tr><th>${esc(t('subject'))}</th><th>${esc(t('watched_l'))}</th><th>${esc(t('test_l'))}</th></tr></thead><tbody>${d.subjects.map(s => `<tr><td>${esc(subjectName(s))} <span class="meta">${gradeL(s.grade)}</span></td><td>${pct(s.watched)}</td><td>${s.test == null ? '—' : s.test + '%'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="meta">${esc(t('no_results'))}</p>`}</section>
-      <section class="panel-s"><h2>${esc(t('repeat_topics'))}</h2>${d.repeat.length ? `<ul class="plain">${d.repeat.map(l => `<li><a href="#/lesson/${l.id}"><b>${esc(tf(l, 'title'))}</b></a><br><span class="meta">${esc(subjectName(l))}${l.chapter ? ' · ' + esc(l.chapter) : ''}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('no_repeat'))}</p>`}</section></div>
+      <section class="panel-s"><h2>${esc(t('repeat_topics'))}</h2>${d.repeat.length ? `<ul class="plain">${d.repeat.map(l => `<li><a href="#/lesson/${l.id}"><b>${esc(tf(l, 'title'))}</b></a><br><span class="meta">${esc(subjectName(l))}${l.chapter ? ' · ' + esc(tc(l.chapter)) : ''}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('no_repeat'))}</p>`}</section></div>
       <section class="panel-s"><h2>${esc(t('my_groups'))}</h2>${d.groups.length ? `<ul class="plain">${d.groups.map(g => `<li class="req-row"><span><b>${esc(g.name)}</b> · ${esc(g.teacher)}</span><button type="button" class="linkbtn" data-leave="${g.id}">${esc(t('leave'))}</button></li>`).join('')}</ul>` : `<p class="meta">${esc(t('no_groups'))}</p>`}
         <form id="joinForm" class="inline-form" novalidate><div class="field"><label for="j_code">${esc(t('group_code'))}</label><input id="j_code" name="code" autocomplete="off" autocapitalize="characters" required></div><button class="btn btn-primary">${esc(t('join'))}</button></form><p class="meta">${esc(t('join_hint'))}</p><div class="error" id="joinErr" role="alert"></div></section>`;
     $('#joinForm').onsubmit = async (e) => { e.preventDefault(); $('#joinErr').textContent = ''; try { await J('/api/groups/join', { code: e.target.code.value }); studentSections(el); } catch (err) { $('#joinErr').textContent = errMsg(err); } };
@@ -80,10 +80,10 @@
     const [ls, gs, ms] = await Promise.all([api('/api/teacher/lessons'), api('/api/groups'), api('/api/teacher/materials')]);
     el.innerHTML = `${ok ? '' : `<p class="notice" role="status">${esc(t('t_wait'))}</p>`}
       <section><div class="sec-row"><h2>${esc(t('t_lessons'))}</h2>${ok ? `<a class="btn btn-primary" href="#/teach/new">+ ${esc(t('t_new'))}</a>` : ''}</div>
-        ${ls.length ? `<div class="tbl-wrap panel-s"><table class="tbl-s"><thead><tr><th>${esc(t('f_topic'))}</th><th>${esc(t('subject'))}</th><th>${esc(t('f_chapter'))}</th><th>${esc(t('status_label'))}</th><th></th></tr></thead><tbody>${ls.map(l => `<tr><td><b>${esc(l.title_uz)}</b></td><td>${esc(l.subject)} <span class="meta">${gradeL(l.grade)}</span></td><td>${esc(l.chapter)}</td><td>${lessonStatus(l)}</td><td class="actions-s"><a class="btn btn-ghost btn-sm" href="#/teach/${l.id}">${esc(t('t_edit'))}</a><a class="btn btn-ghost btn-sm" href="#/lesson/${l.id}">${esc(t('t_preview'))}</a></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${E.IC.box}<p>${esc(t('empty_lessons'))}</p></div>`}</section>
+        ${ls.length ? `<div class="tbl-wrap panel-s"><table class="tbl-s"><thead><tr><th>${esc(t('f_topic'))}</th><th>${esc(t('subject'))}</th><th>${esc(t('f_chapter'))}</th><th>${esc(t('status_label'))}</th><th></th></tr></thead><tbody>${ls.map(l => `<tr><td><b>${esc(tc(l.title_uz))}</b></td><td>${esc(tc(l.subject))} <span class="meta">${gradeL(l.grade)}</span></td><td>${esc(tc(l.chapter))}</td><td>${lessonStatus(l)}</td><td class="actions-s"><a class="btn btn-ghost btn-sm" href="#/teach/${l.id}">${esc(t('t_edit'))}</a><a class="btn btn-ghost btn-sm" href="#/lesson/${l.id}">${esc(t('t_preview'))}</a></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${E.IC.box}<p>${esc(t('empty_lessons'))}</p></div>`}</section>
       <section><h2>${esc(t('g_title'))}</h2><div class="grid g3">${gs.map(g => `<div class="card"><h3>${esc(g.name)}</h3><p class="meta">${g.members} ${esc(t('g_members'))}</p><p>${esc(t('g_code'))}: <b class="code">${esc(g.code)}</b></p><a class="btn btn-primary btn-sm" href="#/group/${g.id}">${esc(t('g_report'))}</a></div>`).join('')}
         ${ok ? `<form id="grpForm" class="card" novalidate><h3>${esc(t('g_new'))}</h3><div class="field"><label for="g_name">${esc(t('g_name'))}</label><input id="g_name" name="name" maxlength="100" required></div><div class="error" id="grpErr" role="alert"></div><button class="btn btn-primary btn-sm">${esc(t('g_create'))}</button></form>` : gs.length ? '' : `<p class="meta">${esc(t('no_groups'))}</p>`}</div></section>
-      <section class="panel-s"><h2>${esc(t('t_textbooks'))}</h2>${ms.length ? `<ul class="plain">${ms.map(m => `<li class="req-row"><span><a href="/api/materials/${m.id}/download"><b>${esc(m.title_uz)}</b></a><br><span class="meta">${gradeL(m.grade)} ${esc(m.subject)} · ${esc(m.file_type.toUpperCase())}</span></span><button type="button" class="linkbtn" data-dm="${m.id}">${esc(t('t_delete'))}</button></li>`).join('')}</ul>` : `<p class="meta">${esc(t('empty_materials'))}</p>`}
+      <section class="panel-s"><h2>${esc(t('t_textbooks'))}</h2>${ms.length ? `<ul class="plain">${ms.map(m => `<li class="req-row"><span><a href="/api/materials/${m.id}/download"><b>${esc(tc(m.title_uz))}</b></a><br><span class="meta">${gradeL(m.grade)} ${esc(m.subject)} · ${esc(m.file_type.toUpperCase())}</span></span><button type="button" class="linkbtn" data-dm="${m.id}">${esc(t('t_delete'))}</button></li>`).join('')}</ul>` : `<p class="meta">${esc(t('empty_materials'))}</p>`}
         ${ok ? `<form id="tbForm" novalidate><h3>${esc(t('t_textbook_add'))}</h3><div class="form-row"><div class="field"><label for="tb_t">${esc(t('f_title'))}</label><input id="tb_t" name="title" required></div><div class="field"><label for="tb_g">${esc(t('f_grade'))}</label><select id="tb_g" name="grade">${grades()}</select></div><div class="field"><label for="tb_s">${esc(t('subject'))}</label><input id="tb_s" name="subject"></div></div>
           <div class="field"><label for="tb_f">${esc(t('up_doc'))}</label><input id="tb_f" type="file" accept=".pdf,.doc,.docx"></div>${rightsBox('tb_r')}<div class="error" id="tbErr" role="alert"></div><div id="tbBar"></div><button class="btn btn-primary">${esc(t('up_btn'))}</button></form>` : ''}</section>`;
     const again = () => teacherSections(el);
@@ -97,7 +97,7 @@
       catch (err) { sb.disabled = false; $('#tbErr').textContent = errMsg(err); }
     };
   }
-  const grades = (s) => Array.from({ length: 11 }, (_, i) => `<option value="${i + 1}" ${+s === i + 1 ? 'selected' : ''}>${i + 1}-${esc(t('grade'))}</option>`).join('');
+  const grades = (s) => Array.from({ length: 11 }, (_, i) => `<option value="${i + 1}" ${+s === i + 1 ? 'selected' : ''}>${esc(gradeName(i + 1))}</option>`).join('');
   const rightsBox = (id) => `<label class="chk"><input type="checkbox" id="${id}"> ${esc(t('rights'))}</label>`;
 
   // Bo'laklab yuklash: uzilsa, to'xtagan joyidan davom etadi

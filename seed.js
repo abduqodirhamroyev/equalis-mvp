@@ -90,3 +90,4 @@ module.exports = (db, findCourse) => {
     }
   })();
 };
+module.exports.LESSONS = LESSONS;

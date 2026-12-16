@@ -88,13 +88,13 @@
 
   function courseCard(c) {
     const p = c.progress || { total: 0, percent: 0 };
-    const badge = c.category === 'school' && c.grade ? `<span class="badge">${c.grade}-${esc(t('grade'))}</span>` : '';
+    const badge = c.category === 'school' && c.grade ? `<span class="badge">${esc(gradeName(c.grade))}</span>` : '';
     const cover = c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : subjectArt(c.subject, c.title_uz);
     return `<a class="card course-card" href="#/course/${c.id}">
       <div class="course-cover">${cover}${badge}</div>
       <div class="course-body">
         <h3>${esc(tf(c, 'title'))}</h3>
-        <div class="meta">${c.subject && c.subject !== tf(c, 'title') ? esc(c.subject) + ', ' : ''}${p.total} ${esc(t('lessons'))}</div>
+        <div class="meta">${c.subject && tc(c.subject) !== tf(c, 'title') ? esc(tc(c.subject)) + ', ' : ''}${esc(nLessons(p.total))}</div>
         ${STU() && p.total ? progressBar(p.percent) : ''}
       </div></a>`;
   }
@@ -105,7 +105,7 @@
     const counts = Object.fromEntries(grades.map(g => [g.grade, g.c]));
     const chips = [`<button class="chip" data-g="" aria-pressed="${!grade}">${esc(t('all_grades'))}</button>`]
       .concat(Array.from({ length: 11 }, (_, i) => i + 1).filter(g => counts[g] || g === grade).map(g =>
-        `<button class="chip" data-g="${g}" aria-pressed="${grade === g}">${g}-${esc(t('grade'))}</button>`)).join('');
+        `<button class="chip" data-g="${g}" aria-pressed="${grade === g}">${esc(gradeName(g))}</button>`)).join('');
     const ready = courses.filter(c => c.progress.total);
     main.innerHTML = pageHead(t('school_title'), t('school_sub')) + `<div class="container">
       <div class="filters" role="group">${chips}</div>
@@ -123,7 +123,7 @@
     const c = await api('/api/courses/' + id);
     const back = c.category === 'school' ? ['#/school' + (c.grade ? '/' + c.grade : ''), t('nav_school')] : ['#/it', t('nav_it')];
     const firstUnfinished = c.lessons.find(l => l.percent < 90) || c.lessons[0];
-    const list = c.lessons.map((l, i) => `${l.chapter && l.chapter !== (c.lessons[i - 1] || {}).chapter && c.lessons.filter(x => x.chapter === l.chapter).length > 1 ? `<li class="chapter"><h3>${esc(l.chapter)}</h3></li>` : ''}<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
+    const list = c.lessons.map((l, i) => `${l.chapter && l.chapter !== (c.lessons[i - 1] || {}).chapter && c.lessons.filter(x => x.chapter === l.chapter).length > 1 ? `<li class="chapter"><h3>${esc(tc(l.chapter))}</h3></li>` : ''}<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
         <span class="thumb">${l.youtube_id ? `<img loading="lazy" src="https://i.ytimg.com/vi/${esc(l.youtube_id)}/mq2.jpg" alt="">` : subjectArt(c.subject, c.title_uz)}<i>${l.percent >= 90 ? '✓' : i + 1}</i></span>
         <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${STU() ? l.percent + '% ' + esc(t('completed')) : ''}</small></span></a></li>`).join('');
     main.innerHTML = pageHead(tf(c, 'title'), tf(c, 'desc'), `<div class="crumbs"><a href="${back[0]}">← ${esc(back[1])}</a></div>`) + `
@@ -133,8 +133,8 @@
           ${c.lessons.length ? `<ul class="lesson-list big">${list}</ul>` : emptyBox('empty_lessons')}
         </div>
         <aside class="card">
-          ${c.category === 'school' && c.grade ? `<p class="meta">${c.grade}-${esc(t('grade'))}${c.subject ? ', ' + esc(c.subject) : ''}</p>` : (c.subject ? `<p class="meta">${esc(c.subject)}</p>` : '')}
-          <p class="meta">${c.progress.total} ${esc(t('lessons'))}</p>
+          ${c.category === 'school' && c.grade ? `<p class="meta">${esc(gradeName(c.grade))}${c.subject ? ', ' + esc(tc(c.subject)) : ''}</p>` : (c.subject ? `<p class="meta">${esc(tc(c.subject))}</p>` : '')}
+          <p class="meta">${esc(nLessons(c.progress.total))}</p>
           ${STU() ? `<div class="prog-box" style="margin:16px 0"><div class="ring" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div>
               <div><b>${esc(t('course_progress'))}</b><br><span class="meta">${c.progress.completed}/${c.progress.total} ${esc(t('completed'))}</span></div></div>`
             : (ME.user ? `<div class="notice">${esc(t('progress_for_students'))}</div>` : `<div class="notice">${esc(t('login_to_track'))} <a href="#/login">${esc(t('login'))}</a></div>`)}
@@ -155,7 +155,7 @@
         <div class="file-badge ${esc(m.file_type)}" aria-hidden="true">${esc(m.file_type)}</div>
         <div class="body"><h3>${esc(tf(m, 'title'))}</h3>
           ${tf(m, 'desc') ? `<p>${esc(tf(m, 'desc'))}</p>` : ''}
-          <div class="meta" style="margin:8px 0">${m.grade ? m.grade + '-' + esc(t('grade')) + ', ' : ''}${m.subject ? esc(m.subject) + ', ' : ''}${fmtSize(m.file_size)}</div>
+          <div class="meta" style="margin:8px 0">${m.grade ? esc(gradeName(m.grade)) + ', ' : ''}${m.subject ? esc(tc(m.subject)) + ', ' : ''}${fmtSize(m.file_size)}</div>
           <a class="btn btn-primary btn-sm" href="/api/materials/${m.id}/download">${esc(t('download'))}</a>
         </div></div>`).join('');
     main.innerHTML = pageHead(t('materials_title'), t('materials_sub')) + `<div class="container">

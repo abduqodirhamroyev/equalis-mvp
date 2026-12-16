@@ -80,3 +80,13 @@ test('bosh sahifa: namuna savol javobsiz beriladi, javob serverda tekshiriladi',
   if (h.lesson) { assert.equal('correct' in h.lesson.question, false); const r = await Promise.all(h.lesson.question.options.map((_, i) => c('POST', '/api/home/answer', { choice: i }))); assert.equal(r.filter(x => x.data.correct).length, 1); }
   else assert.equal((await c('POST', '/api/home/answer', { choice: 0 })).status, 404);
 });
+
+test('namuna darslarning hamma matni rus va ingliz tiliga tarjima qilingan', () => {
+  const vm = require('vm'), fs2 = require('fs'), p2 = require('path'); const g = { localStorage: { getItem: () => null, setItem() {} }, document: { documentElement: {} } }; g.window = g; vm.createContext(g);
+  for (const f of ['i18n', 'i18n-learn', 'i18n-content']) vm.runInContext(fs2.readFileSync(p2.join(__dirname, '../public/js', f + '.js'), 'utf8'), g);
+  const all = [], EN = /^[\x00-\x7F]*$/, uzWords = /\b(qaysi|qanday|nima|nechta|qachon|uchun|bilan|bo'l|narsa|zamon|gap|faqat|va|misol|olmosh|artikl|yaqinda|uzoqda)/i;
+  for (const L of require('../seed').LESSONS) all.push(L.subject, L.chapter, L.title, ...L.simple.split('\n').filter(Boolean), ...L.questions.flatMap(q => [q[2], ...q[3]]));
+  const miss = all.filter(s => !g.tcHas(s)); assert.deepEqual(miss.filter(s => uzWords.test(s) || !EN.test(s)), []);
+  const left = [...new Set(miss)]; if (process.env.SHOW) console.log(left);
+  g.LANG = 'ru'; assert.equal(g.tf({ title_uz: "O\u02bbqish fani" }, 'title'), 'Чтение'); assert.equal(g.nLessons(3), '3 урока');
+});
