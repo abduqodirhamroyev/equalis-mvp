@@ -438,6 +438,26 @@ module.exports = function learning(app, db, h) {
     rows.sort((a, b) => a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : b.id - a.id);
     return rows.map(r => ({ ...r, hidden_sec: Math.round(r.hidden_sec), state: M.lessonState(r), testLevel: M.testLevel(r.test) }));
   }
+  // ------------------------------------------------------------------ Yulduzlar (mavjud natijalardan hisoblanadi, alohida saqlanmaydi)
+  const bestTest = db.prepare('SELECT MAX(score) s FROM lesson_tests WHERE user_id = ? AND lesson_id = ?');
+  const hasTest = db.prepare("SELECT COUNT(*) n FROM lesson_questions WHERE lesson_id = ? AND kind = 'test'");
+  const lessonStars = (uid, r) => { const p = M.stars({ percent: r.percent, total: r.total, correct: r.correct, hasTest: hasTest.get(r.id).n > 0, best: bestTest.get(uid, r.id).s }); return { id: r.id, parts: p, stars: M.starCount(p), max: M.starMax(p) }; };
+  const userStars = (uid) => studentLessons(uid).map(r => lessonStars(uid, r));
+  const groupStars = (gid) => db.prepare('SELECT user_id FROM group_members WHERE group_id = ?').all(gid).reduce((a, m) => a + userStars(m.user_id).reduce((x, l) => x + l.stars, 0), 0);
+  app.get('/api/me/stars', student, (req, res) => {
+    const uid = req.user.id, lessons = userStars(uid), has = (sql) => !!db.prepare(sql).get(uid);
+    res.json({
+      total: lessons.reduce((a, l) => a + l.stars, 0), lessons,
+      badges: {
+        full: lessons.some(l => l.max > 1 && l.stars === l.max),
+        retry: has('SELECT 1 FROM question_answers WHERE user_id = ? AND correct = 1 AND tries > 1 LIMIT 1'),
+        asked: has('SELECT 1 FROM question_answers WHERE user_id = ? AND explained > 0 LIMIT 1'),
+        days: db.prepare('SELECT COUNT(DISTINCT date(created_at)) n FROM answer_log WHERE user_id = ?').get(uid).n >= T.BADGE_DAYS
+      },
+      groups: db.prepare('SELECT g.id, g.name FROM group_members m JOIN groups_t g ON g.id = m.group_id WHERE m.user_id = ?').all(uid).map(g => { const n = groupStars(g.id); return { ...g, stars: n, goal: M.groupGoal(n) }; })
+    });
+  });
+
   app.get('/api/me/learning', student, (req, res) => {
     const ls = studentLessons(req.user.id);
     const subj = {};
@@ -498,7 +518,8 @@ module.exports = function learning(app, db, h) {
     const spots = db.prepare(`SELECT r.lesson_id, l.title_uz, l.title_ru, l.title_en, r.bucket, COUNT(*) students FROM rewatch r JOIN group_members m ON m.user_id = r.user_id AND m.group_id = ? JOIN live_lessons l ON l.id = r.lesson_id
       WHERE r.sec >= ? GROUP BY r.lesson_id, r.bucket HAVING COUNT(*) >= ? ORDER BY students DESC, r.lesson_id, r.bucket LIMIT 30`).all(g.id, T.REWATCH_MIN_SEC, T.REWATCH_MIN_STUDENTS)
       .map(s => ({ ...s, from: s.bucket * T.REWATCH_BUCKET_SEC, to: (s.bucket + 1) * T.REWATCH_BUCKET_SEC }));
-    res.json({ id: g.id, name: g.name, code: g.code, members, spots });
+    const stars = groupStars(g.id);
+    res.json({ id: g.id, name: g.name, code: g.code, members, spots, stars, goal: M.groupGoal(stars) });
   });
 
   // ------------------------------------------------------------------ Hisob
