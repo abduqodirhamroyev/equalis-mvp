@@ -138,10 +138,10 @@
     }
 
     // ---- Video ichidagi savol
-    function close(resume) { qBox.hidden = true; qBox.innerHTML = ''; open = null; if (returnFocus && returnFocus.isConnected) returnFocus.focus(); else $('#plPlay').focus(); if (resume) M.play(); }
+    function close(resume) { qBox.hidden = true; qBox.classList.remove('is-ok', 'is-no'); qBox.innerHTML = ''; open = null; if (returnFocus && returnFocus.isConnected) returnFocus.focus(); else $('#plPlay').focus(); if (resume) M.play(); }
     function ask(q) {
       asked.add(q.id); returnFocus = pl.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body ? $('#plPlay') : document.activeElement;
-      open = q; M.pause(); syncSide(true); flush();
+      qBox.classList.remove('is-ok', 'is-no'); open = q; M.pause(); syncSide(true); flush();
       qBox.innerHTML = `<div class="pl-q-in"><p class="meta">${esc(t('question'))}, ${mmss(q.at_sec)}. ${esc(t('q_no_hurry'))}</p><h2 id="qTxt" tabindex="-1">${esc(tc(q.text))}</h2>
         ${q.has_audio ? `<audio controls preload="none" aria-label="${esc(t('q_audio'))}" src="/api/questions/${q.id}/audio"></audio>` : ''}
         <div class="pl-opts">${q.options.map((o, i) => `<button type="button" class="pl-opt" data-o="${i}">${esc(tc(o))}</button>`).join('')}</div>
@@ -158,7 +158,7 @@
           const r = await post(`/api/questions/${q.id}/answer`, { choice: +b.dataset.o });
           q.answered = { choice: +b.dataset.o, correct: r.correct }; if (onAnswer) onAnswer();
           if (open !== q) return;
-          b.classList.add(r.correct ? 'ok' : 'no');
+          b.classList.add(r.correct ? 'ok' : 'no'); qBox.classList.add(r.correct ? 'is-ok' : 'is-no'); window.EQ_STARS.answer(r.correct);
           $('#qRes').innerHTML = `<p class="${r.correct ? 'ok-box' : 'notice'}">${r.correct ? '✓' : '↺'} ${esc(t(r.correct ? 'q_correct' : 'q_wrong'))}</p>`;
           $('#qAct').innerHTML = `<button type="button" class="btn btn-primary btn-sm" id="qGo">${esc(t('q_go_on'))}</button>${r.correct ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="qAgain">${esc(t('q_see_again'))}</button>`}`;
           $('#qGo').onclick = () => close(true); if ($('#qAgain')) $('#qAgain').onclick = replay; $('#qGo').focus();
