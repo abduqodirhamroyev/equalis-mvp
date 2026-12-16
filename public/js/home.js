@@ -11,31 +11,41 @@
     const src = (l.desc_uz || '').match(/Video manbasi: ([^.\n]+?)(, YouTube)?\./), isl = /ISL/.test(l.desc_uz || '');
     const d = l.duration || (l.marks[l.marks.length - 1] || 60) * 1.2;
     return `<figure class="demo" id="demo">
-      <div class="demo-stage"><img id="demoImg" src="https://i.ytimg.com/vi/${esc(l.youtube_id)}/maxres1.jpg" alt="${esc(t('h_img_alt'))}"><div id="demoYT"></div></div>
+      <div class="demo-stage">${l.clip ? `<video id="demoVid" src="${esc(l.clip)}" muted playsinline preload="auto" aria-label="${esc(t('h_img_alt'))}"></video>` : `<img id="demoImg" src="https://i.ytimg.com/vi/${esc(l.youtube_id)}/maxres1.jpg" alt="${esc(t('h_img_alt'))}"><div id="demoYT"></div>`}</div>
       <div class="demo-bar"><button type="button" class="demo-play" id="demoPlay" aria-label="${esc(t('pl_play'))}">${I.play}</button>
         <div class="tl" aria-hidden="true"><span class="tl-fill" id="demoFill"></span>${l.marks.map((m, i) => `<i class="${i ? '' : 'first'}" style="left:${(m / d * 100).toFixed(2)}%"></i>`).join('')}</div>
         <span class="demo-time" id="demoTime">${P.mmss(l.question.at_sec)} / ${P.mmss(d)}</span></div>
       <div class="demo-q" id="demoQ"><p class="demo-at">${esc(t('h_at').replace('{t}', P.mmss(l.question.at_sec)))}</p><p class="demo-text" id="demoText">${esc(tc(l.question.text))}</p>
         <div class="demo-opts" role="group" aria-labelledby="demoText">${l.question.options.map((o, i) => `<button type="button" data-o="${i}">${esc(tc(o))}</button>`).join('')}</div>
         <div class="demo-res" id="demoRes" role="status" aria-live="polite"><span class="hint">${esc(t('q_no_hurry'))}</span></div></div>
-      <figcaption>${l.grade ? esc(gradeL(l.grade)) + ', ' : ''}${esc(tf(l, 'title'))}.${isl ? ' ' + esc(t('h_isl')) : ''}${src ? ' ' + esc(t('h_src')) + ' ' + esc(src[1]) + '.' : ''}</figcaption></figure>`;
+      <figcaption>${l.grade ? esc(gradeL(l.grade)) + ', ' : ''}${esc(tf(l, 'title'))}.${l.clip ? ' ' + esc(t('h_own')) : ''}${isl ? ' ' + esc(t('h_isl')) : ''}${src ? ' ' + esc(t('h_src')) + ' ' + esc(src[1]) + '.' : ''}</figcaption></figure>`;
   }
 
   function bindDemo(l) {
     const box = $('#demo'), btn = $('#demoPlay'), img = $('#demoImg'), at = l.question.at_sec; let d = l.duration || at * 2;
-    let p = null, ok = false, playing = false, stopped = false, timer = null, dead = false, wantPlay = false;
-    img.onload = () => { if (img.naturalWidth < 200 && !/hq1/.test(img.src)) img.src = `https://i.ytimg.com/vi/${l.youtube_id}/hq1.jpg`; };
-    img.onerror = () => { if (!/hq1/.test(img.src)) img.src = `https://i.ytimg.com/vi/${l.youtube_id}/hq1.jpg`; else { img.onerror = null; box.classList.add('noimg'); } };
+    let p = null, ok = false, playing = false, stopped = false, timer = null, dead = false, wantPlay = false, start = null;
+    if (img) img.onload = () => { if (img.naturalWidth < 200 && !/hq1/.test(img.src)) img.src = `https://i.ytimg.com/vi/${l.youtube_id}/hq1.jpg`; };
+    if (img) img.onerror = () => { if (!/hq1/.test(img.src)) img.src = `https://i.ytimg.com/vi/${l.youtube_id}/hq1.jpg`; else { img.onerror = null; box.classList.add('noimg'); } };
+    // O'z lavhamiz: YouTube pleyeri bilan bir xil buyruqlar
+    const clip = $('#demoVid');
+    if (clip) {
+      clip.muted = true;
+      const own = { getCurrentTime: () => l.clip_from + clip.currentTime, getDuration: () => d, playVideo: () => clip.play().catch(() => set(false)), pauseVideo: () => clip.pause(), seekTo: (s) => { clip.currentTime = Math.max(0, s - l.clip_from); }, destroy: () => { clip.pause(); clip.removeAttribute('src'); clip.load(); } };
+      clip.onplay = () => { clear(); set(true); }; clip.onpause = () => set(false);
+      clip.onended = () => { set(false); stopped = true; box.classList.add('asking'); };
+      clip.onerror = () => { box.classList.remove('live'); set(false); };
+      start = () => { wantPlay = true; if (!p) { p = own; ok = true; timer = setInterval(tick, 200); } if (clip.ended) clip.currentTime = 0; p.playVideo(); };
+    }
     const paint = (c) => { $('#demoFill').style.width = Math.min(100, c / d * 100) + '%'; $('#demoTime').textContent = P.mmss(c) + ' / ' + P.mmss(d); };
     paint(at);
     const set = (on) => { playing = on; btn.innerHTML = on ? I.pause : I.play; btn.setAttribute('aria-label', t(on ? 'pl_pause' : 'pl_play')); if (on) box.classList.add('live'); };
     const clear = () => { box.classList.remove('asking'); };
     const tick = () => {
-      if (dead || !ok || !playing) return; const c = p.getCurrentTime(); d = p.getDuration() || d; paint(c);
+      if (dead || !ok || !playing || !p) return; const c = p.getCurrentTime(); d = p.getDuration() || d; paint(c);
       if (!stopped && c >= at && c < at + 3) { stopped = true; p.pauseVideo(); box.classList.add('asking'); }
     };
-    const replay = () => { stopped = false; clear(); $('#demoRes').innerHTML = ''; box.querySelectorAll('[data-o]').forEach(b => { b.disabled = false; b.className = ''; }); if (ok) { p.seekTo(Math.max(0, at - LEAD), true); p.playVideo(); } else start(); };
-    function start() {
+    const replay = () => { stopped = false; clear(); $('#demoRes').innerHTML = ''; box.querySelectorAll('[data-o]').forEach(b => { b.disabled = false; b.className = ''; }); if (ok) { p.seekTo(l.clip ? l.clip_from : Math.max(0, at - LEAD), true); p.playVideo(); } else start(); };
+    start = start || (() => {
       wantPlay = true;
       if (p) { if (ok) p.playVideo(); return; }
       P.loadYT().then(() => {
@@ -46,7 +56,7 @@
             onStateChange: (e) => { if (e.data === 1) { clear(); set(true); } else if (e.data === 2 || e.data === 0) set(false); }, onError: () => { box.classList.remove('live'); set(false); } } });
         timer = setInterval(tick, 200);
       }).catch(() => {});
-    }
+    });
     btn.onclick = () => { if (playing) { wantPlay = false; p.pauseVideo(); } else if (box.classList.contains('asking')) { clear(); p.playVideo(); } else start(); };
     box.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => {
       if (playing && p) { stopped = true; p.pauseVideo(); }

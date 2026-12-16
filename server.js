@@ -360,15 +360,31 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
+// Bosh sahifa lavhasi: o'z darsimizdan kesilgan qisqa video (admin yuklaydi). Yo'q bo'lsa, namuna YouTube darsi chiqadi
+const HERO = { title: 'Tabiatshunoslik faniga kirish', from: 36 };
+const heroFile = () => ['hero.mp4', 'hero.webm'].find(f => fs.existsSync(path.join(UPLOAD_DIR, f)));
+const ownHero = () => heroFile() && db.prepare(`SELECT l.*, c.grade, c.subject, q.id qid, q.at_sec, q.text, q.options, q.correct FROM live_lessons l
+  JOIN courses c ON c.id = l.course_id AND c.published = 1 JOIN lesson_questions q ON q.lesson_id = l.id AND q.kind = 'video'
+  WHERE l.title_uz = ? AND l.video <> '' ORDER BY l.id, q.at_sec LIMIT 1`).get(HERO.title);
+app.put('/api/admin/hero', requireAdmin, express.raw({ type: ['video/mp4', 'video/webm'], limit: '15mb' }), (req, res) => {
+  const b = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const ext = b.slice(4, 8).toString('latin1') === 'ftyp' ? 'mp4' : b.length > 4 && b.readUInt32BE(0) === 0x1A45DFA3 ? 'webm' : null;
+  if (!ext) return res.status(400).json({ error: 'bad_file_type' });
+  for (const f of ['hero.mp4', 'hero.webm']) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true });
+  fs.writeFileSync(path.join(UPLOAD_DIR, 'hero.' + ext), b); res.json({ ok: true, size: b.length });
+});
+app.delete('/api/admin/hero', requireAdmin, (req, res) => { for (const f of ['hero.mp4', 'hero.webm']) fs.rmSync(path.join(UPLOAD_DIR, f), { force: true }); res.json({ ok: true }); });
+app.get('/api/home/video', (req, res) => { const f = heroFile(); if (!f) return res.status(404).end(); res.sendFile(f, { root: UPLOAD_DIR, dotfiles: 'allow', maxAge: '1h' }, (e) => { if (e && !res.headersSent) res.status(404).end(); }); });
+
 // Bosh sahifa: namuna dars, undagi birinchi savol (javobsiz) va darsi bor kurslar
-const featured = () => db.prepare(`SELECT l.*, c.grade, c.subject, q.id qid, q.at_sec, q.text, q.options, q.correct FROM live_lessons l
+const featured = () => ownHero() || db.prepare(`SELECT l.*, c.grade, c.subject, q.id qid, q.at_sec, q.text, q.options, q.correct FROM live_lessons l
   JOIN courses c ON c.id = l.course_id AND c.published = 1 JOIN lesson_questions q ON q.lesson_id = l.id AND q.kind = 'video'
   WHERE l.youtube_id IS NOT NULL AND l.youtube_id <> '' ORDER BY l.id, q.at_sec LIMIT 1`).get();
 app.get('/api/home', (req, res) => {
   const n = (sql) => db.prepare(sql).get().c;
   const f = featured();
   res.json({
-    lesson: f ? { id: f.id, title_uz: f.title_uz, title_ru: f.title_ru, title_en: f.title_en, desc_uz: f.desc_uz, youtube_id: f.youtube_id, duration: f.duration, grade: f.grade, subject: f.subject,
+    lesson: f ? { id: f.id, title_uz: f.title_uz, title_ru: f.title_ru, title_en: f.title_en, desc_uz: f.desc_uz, youtube_id: f.youtube_id, ...(f.title_uz === HERO.title && heroFile() ? { clip: '/api/home/video?v=' + Math.round(fs.statSync(path.join(UPLOAD_DIR, heroFile())).mtimeMs), clip_from: HERO.from } : {}), duration: f.duration, grade: f.grade, subject: f.subject,
       question: { at_sec: f.at_sec, text: f.text, options: JSON.parse(f.options) },
       marks: db.prepare("SELECT at_sec FROM lesson_questions WHERE lesson_id = ? AND kind = 'video' ORDER BY at_sec").all(f.id).map(x => x.at_sec),
       tests: db.prepare("SELECT COUNT(*) c FROM lesson_questions WHERE lesson_id = ? AND kind = 'test'").get(f.id).c } : null,

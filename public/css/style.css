@@ -112,7 +112,7 @@ input::file-selector-button { font: inherit; border: 0; border-radius: 6px; back
 .hero-actions { display: flex; align-items: center; gap: 14px 26px; flex-wrap: wrap; margin-top: 30px; } .hero-link { color: var(--on-board); font-weight: 600; padding: 10px 0; }
 .hero :focus-visible { outline-color: #fff; } .hero-art { border-radius: var(--r-media); overflow: hidden; aspect-ratio: 16/10; }
 .demo { margin: 0; } .demo-stage { position: relative; aspect-ratio: 16/9; background: var(--board-2); border-radius: var(--r-media) var(--r-media) 0 0; overflow: hidden; }
-.demo-stage img, .demo-stage iframe, .demo-stage > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; } .demo-stage iframe { opacity: 0; transition: opacity .3s; pointer-events: none; } .demo.live .demo-stage iframe { opacity: 1; } .demo.noimg img { display: none; }
+.demo-stage img, .demo-stage video, .demo-stage iframe, .demo-stage > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; } .demo-stage iframe { opacity: 0; transition: opacity .3s; pointer-events: none; } .demo.live .demo-stage iframe { opacity: 1; } .demo.noimg img { display: none; }
 .demo-bar { display: flex; align-items: center; gap: 14px; padding: 8px 16px 8px 8px; background: var(--board-2); }
 .demo-play { width: 44px; height: 44px; border: 0; border-radius: var(--r); background: none; color: #fff; cursor: pointer; display: grid; place-items: center; font-size: 1.15rem; } .demo-play:hover { background: rgba(255,255,255,.14); }
 .tl { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.28); } .tl-fill { position: absolute; inset: 0 auto 0 0; background: #fff; border-radius: 3px; }
