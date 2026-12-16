@@ -78,9 +78,16 @@ const LESSONS = [{
   ]
 }];
 const aiDesc = L => `${L.about} imo-ishora tilida (hind imo-ishora tili, ISL) va inglizcha yozuvlar bilan tushuntiriladi.\nVideo manbasi: Inclusive Mentoring Academy, YouTube. Savollar sun'iy intellekt yordamida tuzilgan va video kadrlari bilan solishtirilgan.`;
+const OWN = { key: 'modda-savollari', title: 'Tabiatshunoslik faniga kirish', questions: [
+  [57, 'Qattiq moddaga misol qaysi?', ['Suv', 'Tosh', 'Havo'], 1],
+  [81, 'Suyuq modda qaysi shaklni oladi?', ['Idish shaklini', 'Doim bitta shaklni', 'Shar shaklini'], 0],
+  [109, 'Gazsimon moddaga misol qaysi?', ['Kitob', 'Sut', 'Havo'], 2]] };
 module.exports = (db, findCourse) => {
   db.exec('CREATE TABLE IF NOT EXISTS seeds (key TEXT PRIMARY KEY)');
   db.transaction(() => {
+    // O'zimiz suratga olgan darsga savollar (dars saytda bo'lsa va savoli hali bo'lmasa, bir marta)
+    const own = db.prepare("SELECT l.id FROM lessons l WHERE l.title_uz = ? AND l.video <> '' AND NOT EXISTS (SELECT 1 FROM lesson_questions q WHERE q.lesson_id = l.id)").get(OWN.title);
+    if (own && db.prepare('INSERT OR IGNORE INTO seeds (key) VALUES (?)').run(OWN.key).changes) for (const [at, text, options, correct] of OWN.questions) db.prepare("INSERT INTO lesson_questions (lesson_id, kind, at_sec, text, options, correct) VALUES (?, 'video', ?, ?, ?, ?)").run(own.id, at, text, JSON.stringify(options), correct);
     for (const L of LESSONS) {
       if (!db.prepare('INSERT OR IGNORE INTO seeds (key) VALUES (?)').run(L.key).changes) continue;
       const cid = findCourse(L.grade, L.subject), pos = db.prepare('SELECT COALESCE(MAX(position),0)+1 p FROM lessons WHERE course_id = ?').get(cid).p;
@@ -91,3 +98,4 @@ module.exports = (db, findCourse) => {
   })();
 };
 module.exports.LESSONS = LESSONS;
+module.exports.OWN = OWN;
