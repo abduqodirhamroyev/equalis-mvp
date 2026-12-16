@@ -39,10 +39,13 @@
   // ---------- Qulaylik sozlamalari ----------
   let prefs = (() => { try { return JSON.parse(localStorage.getItem('eq_prefs')) || {}; } catch (e) { return {}; } })();
   const savePrefs = () => { try { localStorage.setItem('eq_prefs', JSON.stringify(prefs)); } catch (e) {} };
+  const fitNav = () => document.body.classList.toggle('compact', innerWidth < 1240 * (prefs.fs || 18) / 18);
+  window.addEventListener('resize', fitNav);
   function applyPrefs() {
     document.documentElement.style.setProperty('--fs', (prefs.fs || 18) + 'px');
     document.body.classList.toggle('contrast', !!prefs.contrast);
     document.body.classList.toggle('calm', !!prefs.calm);
+    fitNav();
     $('#contrastBtn').setAttribute('aria-pressed', !!prefs.contrast);
     $('#calmBtn').setAttribute('aria-pressed', !!prefs.calm);
   }
@@ -86,7 +89,7 @@
   function courseCard(c) {
     const p = c.progress || { total: 0, percent: 0 };
     const badge = c.category === 'school' && c.grade ? `<span class="badge">${c.grade}-${esc(t('grade'))}</span>` : '';
-    const cover = c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : `<span aria-hidden="true">${esc(c.grade || tf(c, 'title'))}</span>`;
+    const cover = c.cover ? `<img src="/media/${esc(c.cover)}" alt="">` : subjectArt(c.subject, c.title_uz);
     return `<a class="card course-card" href="#/course/${c.id}">
       <div class="course-cover">${cover}${badge}</div>
       <div class="course-body">
@@ -97,39 +100,16 @@
   }
 
   // ---------- Sahifalar ----------
-  async function pageHome() {
-    let s = { courses: 0, lessons: 0, materials: 0, games: 0 }, grades = [];
-    try { [s, grades] = await Promise.all([api('/api/stats'), api('/api/grades')]); } catch (e) { if (e.stale) throw e; }
-    const n = Object.fromEntries(grades.map(g => [g.grade, g.c]));
-    // Bosh sahifaning asosiy ishi: o'quvchi sinfini tanlab, darsga o'tadi
-    const tiles = Array.from({ length: 11 }, (_, i) => i + 1).map(g => `<li><a class="gr ${n[g] ? 'has' : ''}" href="#/school/${g}"><b>${g}</b><span class="${n[g] ? '' : 'sr-only'}">${esc(n[g] ? n[g] + ' ' + t('h_subjects') : t('h_soon'))}</span></a></li>`).join('');
-    // Sonlar faqat bazadan; nol bo'lsa ko'rsatilmaydi
-    const rows = [['it', 'nav_it', 'offer_it_d', 0], ['materials', 'nav_materials', 'offer_mat_d', s.materials], ['games', 'nav_games', 'offer_games_d', s.games], ['careers', 'nav_careers', 'offer_career_d', 0]]
-      .map(([r, k, d, c]) => `<li><a href="#/${r}"><b>${esc(t(k))}</b><span>${esc(t(d))}</span>${c ? `<em>${c}</em>` : ''}</a></li>`).join('');
-    const tools = [1, 2, 3, 4, 5].map(i => `<div><dt>${esc(t('h_p' + i + '_t'))}</dt><dd>${esc(t('h_p' + i + '_d'))}</dd></div>`).join('');
-    main.innerHTML = `
-      <section class="hero home-hero"><div class="container">
-        <h1 class="sr-only">${esc(t('h_title'))}</h1>
-        <figure class="quote"><blockquote>${esc(t('h_quote'))}</blockquote><figcaption><b>${esc(t('h_quote_by'))}</b><span>${esc(t('h_quote_src'))}</span></figcaption></figure>
-        <h2 id="grT">${esc(t('h_pick'))}</h2><ul class="grades" aria-labelledby="grT">${tiles}</ul>
-      </div></section>
-      <section class="home-sec"><div class="container split"><h2>${esc(t('h_more'))}</h2><ul class="rows">${rows}</ul></div></section>
-      <section class="home-sec tint"><div class="container split"><div><h2>${esc(t('h_tools'))}</h2><p>${esc(t('h_try'))}</p>
-        <div class="try" role="group" aria-label="${esc(t('a11y_title'))}"><button type="button" class="btn btn-ghost" data-try="fsUp">${esc(t('a11y_bigger'))}</button><button type="button" class="btn btn-ghost" data-try="contrastBtn">${esc(t('a11y_contrast'))}</button><button type="button" class="btn btn-ghost" data-try="calmBtn">${esc(t('a11y_calm'))}</button></div></div>
-        <dl class="tools">${tools}</dl></div></section>
-      <section class="home-sec"><div class="container roles">${['student', 'teacher'].map(r => `<div><h2>${esc(t('h_' + r + '_t'))}</h2><p>${esc(t('h_' + r + '_d'))}</p>${ME.user ? '' : `<a class="btn ${r === 'student' ? 'btn-primary' : 'btn-ghost'}" href="#/register/${r}">${esc(t('h_' + r + '_b'))}</a>`}</div>`).join('')}</div></section>`;
-    main.querySelectorAll('[data-try]').forEach(b => { const o = $('#' + b.dataset.try); const sync = () => { if (o.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', o.getAttribute('aria-pressed')); }; sync(); b.onclick = () => { o.click(); sync(); }; });
-  }
-
   async function pageSchool(grade) {
     const [grades, courses] = await Promise.all([api('/api/grades'), api('/api/courses?category=school' + (grade ? '&grade=' + grade : ''))]);
     const counts = Object.fromEntries(grades.map(g => [g.grade, g.c]));
     const chips = [`<button class="chip" data-g="" aria-pressed="${!grade}">${esc(t('all_grades'))}</button>`]
-      .concat(Array.from({ length: 11 }, (_, i) => i + 1).map(g =>
-        `<button class="chip" data-g="${g}" aria-pressed="${grade === g}">${g}-${esc(t('grade'))}${counts[g] ? ` <small>(${counts[g]})</small>` : ''}</button>`)).join('');
+      .concat(Array.from({ length: 11 }, (_, i) => i + 1).filter(g => counts[g] || g === grade).map(g =>
+        `<button class="chip" data-g="${g}" aria-pressed="${grade === g}">${g}-${esc(t('grade'))}</button>`)).join('');
+    const ready = courses.filter(c => c.progress.total);
     main.innerHTML = pageHead(t('school_title'), t('school_sub')) + `<div class="container">
       <div class="filters" role="group">${chips}</div>
-      ${courses.length ? `<div class="grid g3">${courses.map(courseCard).join('')}</div>` : emptyBox('empty_courses')}</div>`;
+      ${ready.length ? `<div class="grid g3">${ready.map(courseCard).join('')}</div>` : emptyBox('empty_courses')}</div>`;
     main.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { location.hash = b.dataset.g ? '#/school/' + b.dataset.g : '#/school'; });
   }
 
@@ -143,17 +123,17 @@
     const c = await api('/api/courses/' + id);
     const back = c.category === 'school' ? ['#/school' + (c.grade ? '/' + c.grade : ''), t('nav_school')] : ['#/it', t('nav_it')];
     const firstUnfinished = c.lessons.find(l => l.percent < 90) || c.lessons[0];
-    const list = c.lessons.map((l, i) => `${l.chapter && l.chapter !== (c.lessons[i - 1] || {}).chapter ? `<li class="chapter"><h3>${esc(l.chapter)}</h3></li>` : ''}<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
-        <span class="n">${l.percent >= 90 ? '✓' : i + 1}</span>
-        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${STU() ? l.percent + '% ' + esc(t('completed')) : (l.youtube_id ? 'YouTube' : l.video_size ? fmtSize(l.video_size) : '')}</small></span></a></li>`).join('');
+    const list = c.lessons.map((l, i) => `${l.chapter && l.chapter !== (c.lessons[i - 1] || {}).chapter && c.lessons.filter(x => x.chapter === l.chapter).length > 1 ? `<li class="chapter"><h3>${esc(l.chapter)}</h3></li>` : ''}<li class="${l.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${l.id}">
+        <span class="thumb">${l.youtube_id ? `<img loading="lazy" src="https://i.ytimg.com/vi/${esc(l.youtube_id)}/mq2.jpg" alt="">` : subjectArt(c.subject, c.title_uz)}<i>${l.percent >= 90 ? '✓' : i + 1}</i></span>
+        <span class="info"><b>${esc(tf(l, 'title'))}</b><br><small>${STU() ? l.percent + '% ' + esc(t('completed')) : ''}</small></span></a></li>`).join('');
     main.innerHTML = pageHead(tf(c, 'title'), tf(c, 'desc'), `<div class="crumbs"><a href="${back[0]}">← ${esc(back[1])}</a></div>`) + `
       <div class="container"><div class="player-layout">
         <div class="card">
-          <h2 style="font-size:1.5rem">${esc(t('course_lessons'))}</h2>
-          ${c.lessons.length ? `<ul class="lesson-list">${list}</ul>` : emptyBox('empty_lessons')}
+          <h2>${esc(t('course_lessons'))}</h2>
+          ${c.lessons.length ? `<ul class="lesson-list big">${list}</ul>` : emptyBox('empty_lessons')}
         </div>
         <aside class="card">
-          ${c.category === 'school' && c.grade ? `<p class="meta">${c.grade}-${esc(t('grade'))}${c.subject ? ' · ' + esc(c.subject) : ''}</p>` : (c.subject ? `<p class="meta">${esc(c.subject)}</p>` : '')}
+          ${c.category === 'school' && c.grade ? `<p class="meta">${c.grade}-${esc(t('grade'))}${c.subject ? ', ' + esc(c.subject) : ''}</p>` : (c.subject ? `<p class="meta">${esc(c.subject)}</p>` : '')}
           <p class="meta">${c.progress.total} ${esc(t('lessons'))}</p>
           ${STU() ? `<div class="prog-box" style="margin:16px 0"><div class="ring" style="--p:${c.progress.percent}"><b>${c.progress.percent}%</b></div>
               <div><b>${esc(t('course_progress'))}</b><br><span class="meta">${c.progress.completed}/${c.progress.total} ${esc(t('completed'))}</span></div></div>`
@@ -175,7 +155,7 @@
         <div class="file-badge ${esc(m.file_type)}" aria-hidden="true">${esc(m.file_type)}</div>
         <div class="body"><h3>${esc(tf(m, 'title'))}</h3>
           ${tf(m, 'desc') ? `<p>${esc(tf(m, 'desc'))}</p>` : ''}
-          <div class="meta" style="margin:8px 0">${m.grade ? m.grade + '-' + esc(t('grade')) + ' · ' : ''}${m.subject ? esc(m.subject) + ' · ' : ''}${fmtSize(m.file_size)} · ${m.downloads} ${esc(t('downloads'))}</div>
+          <div class="meta" style="margin:8px 0">${m.grade ? m.grade + '-' + esc(t('grade')) + ', ' : ''}${m.subject ? esc(m.subject) + ', ' : ''}${fmtSize(m.file_size)}</div>
           <a class="btn btn-primary btn-sm" href="/api/materials/${m.id}/download">${esc(t('download'))}</a>
         </div></div>`).join('');
     main.innerHTML = pageHead(t('materials_title'), t('materials_sub')) + `<div class="container">
@@ -184,13 +164,11 @@
     main.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { location.hash = b.dataset.t ? '#/materials/' + b.dataset.t : '#/materials'; });
   }
 
-  const GAME_ICONS = { memory: '🃏', sequence: '🔺', missing: '🔍', star: '⭐', odd: '🐱', numbers: '🔢', sort: '🧺', count: '🍎', pattern: '🧩', word: '🔤', maze: '🐢', breathe: '🌿' };
-  const gameIcon = (g) => { const m = (g.url || '').match(/^\/games\/([\w-]+)\.html$/); return m ? GAME_ICONS[m[1]] : null; };
   async function pageGames() {
     const items = await api('/api/games');
     const cards = items.map(g => `<a class="card course-card" href="#/game/${g.id}">
-        <div class="course-cover" data-game>${g.cover ? `<img src="/media/${esc(g.cover)}" alt="">` : (gameIcon(g) ? `<span aria-hidden="true" style="font-size:4.5rem">${gameIcon(g)}</span>` : `<span aria-hidden="true" style="width:64px">${IC.game}</span>`)}</div>
-        <div class="course-body"><h3>${esc(tf(g, 'title'))}</h3>${tf(g, 'desc') ? `<p class="meta">${esc(tf(g, 'desc'))}</p>` : ''}<span class="btn btn-amber btn-sm" style="align-self:flex-start;margin-top:auto">${esc(t('play'))}</span></div></a>`).join('');
+        <div class="course-cover" data-game>${g.cover ? `<img src="/media/${esc(g.cover)}" alt="">` : gameArt(g.url, g.title_uz)}</div>
+        <div class="course-body"><h3>${esc(tf(g, 'title'))}</h3>${tf(g, 'desc') ? `<p class="meta">${esc(tf(g, 'desc'))}</p>` : ''}</div></a>`).join('');
     main.innerHTML = pageHead(t('games_title'), t('games_sub')) + `<div class="container">
       ${items.length ? `<div class="grid g3">${cards}</div>` : emptyBox('empty_games')}</div>`;
   }
@@ -217,10 +195,11 @@
     document.querySelectorAll('nav.main a').forEach(a => a.classList.toggle('active', a.dataset.route === (p || (location.pathname === '/' ? 'home' : ''))));
     $('#mainNav').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
     const rid = routeId;
+    document.body.classList.toggle('home-end', !p && location.pathname === '/');
     main.innerHTML = `<div class="loading">${esc(t('loading'))}</div>`;
     try {
       switch (p) {
-        case undefined: if (['/student', '/teacher'].includes(location.pathname)) await window.EQ_PORTAL.routes.dashboard(); else await pageHome(); break;
+        case undefined: if (['/student', '/teacher'].includes(location.pathname)) await window.EQ_PORTAL.routes.dashboard(); else await window.EQ_HOME.page((f) => { activeTracker = f; }); break;
         case 'school': await pageSchool(arg ? parseInt(arg, 10) : null); break;
         case 'it': await pageIT(); break;
         case 'course': await pageCourse(arg); break;

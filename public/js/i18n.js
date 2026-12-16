@@ -42,14 +42,14 @@ window.I18N = {
     a11y_f1: "Shrift o'lchamini sozlash", a11y_f2: "Yuqori kontrast rejimi", a11y_f3: "Tinch rejim — animatsiyalarsiz, yumshoq ranglar",
     a11y_f4: "Klaviatura bilan to'liq boshqaruv", a11y_f5: "Uch tilda: o'zbek, rus, ingliz", a11y_f6: "Videoni o'z tezligingizda ko'rish",
     cta_title: "Inklyuziv ta'lim kelajagini birga quramiz", cta_text: "Ro'yxatdan o'ting va bugunoq o'rganishni boshlang. Platforma to'liq bepul.",
-    footer_about: "Equalis: imkoniyati cheklangan yoshlar uchun inklyuziv ta'lim, kasbga yo'naltirish va bandlik platformasi.",
+    footer_about: "Equalis: nogironligi bo'lgan yoshlar uchun inklyuziv ta'lim, kasbga yo'naltirish va bandlik platformasi.",
     footer_sections: "Bo'limlar", footer_account: "Hisob", footer_rights: "Barcha huquqlar himoyalangan.",
     back_top: "Yuqoriga",
     school_title: "Maktab darslari", school_sub: "Sinfingizni tanlang va fanlar bo'yicha videodarslarni ko'ring.",
     grade: "sinf", all_grades: "Barcha sinflar",
     it_title: "IT / Texnologiya darslari", it_sub: "Zamonaviy kasblar uchun amaliy raqamli ko'nikmalar.",
     materials_title: "O'quv qo'llanmalar", materials_sub: "Faqat PDF, DOC va DOCX formatidagi qo'llanmalar.",
-    games_title: "Qiziqarli o'yinlar", games_sub: "O'ynab o'rganing — mantiq, xotira va diqqatni rivojlantiring.",
+    games_title: "Qiziqarli o'yinlar", games_sub: "Mantiq, xotira va diqqat uchun qisqa o'yinlar.",
     all_types: "Barcha formatlar", download: "Yuklab olish", downloads: "marta yuklangan",
     play: "O'ynash", back: "Orqaga",
     empty_courses: "Hozircha bu bo'limda kurslar yo'q. Tez orada yangi darslar qo'shiladi.",
@@ -114,14 +114,14 @@ window.I18N = {
     a11y_f1: "Настройка размера шрифта", a11y_f2: "Режим высокого контраста", a11y_f3: "Спокойный режим — без анимаций, мягкие цвета",
     a11y_f4: "Полное управление с клавиатуры", a11y_f5: "Три языка: узбекский, русский, английский", a11y_f6: "Просмотр видео в своём темпе",
     cta_title: "Построим будущее инклюзивного образования вместе", cta_text: "Зарегистрируйтесь и начните учиться уже сегодня. Платформа полностью бесплатна.",
-    footer_about: "Equalis: платформа инклюзивного образования, профориентации и трудоустройства для молодёжи с ограниченными возможностями.",
+    footer_about: "Equalis: платформа инклюзивного образования, профориентации и трудоустройства для молодёжи с инвалидностью.",
     footer_sections: "Разделы", footer_account: "Аккаунт", footer_rights: "Все права защищены.",
     back_top: "Наверх",
     school_title: "Школьные уроки", school_sub: "Выберите класс и смотрите видеоуроки по предметам.",
     grade: "класс", all_grades: "Все классы",
     it_title: "Уроки IT / Технологий", it_sub: "Практические цифровые навыки для современных профессий.",
     materials_title: "Учебные пособия", materials_sub: "Только пособия в форматах PDF, DOC и DOCX.",
-    games_title: "Развивающие игры", games_sub: "Учитесь играя — развивайте логику, память и внимание.",
+    games_title: "Развивающие игры", games_sub: "Короткие игры на логику, память и внимание.",
     all_types: "Все форматы", download: "Скачать", downloads: "скачиваний",
     play: "Играть", back: "Назад",
     empty_courses: "В этом разделе пока нет курсов. Скоро здесь появятся новые уроки.",
@@ -193,7 +193,7 @@ window.I18N = {
     grade: "grade", all_grades: "All grades",
     it_title: "IT / Technology lessons", it_sub: "Practical digital skills for modern careers.",
     materials_title: "Study guides", materials_sub: "PDF, DOC and DOCX study guides only.",
-    games_title: "Fun games", games_sub: "Learn through play — build logic, memory and attention.",
+    games_title: "Fun games", games_sub: "Short games for logic, memory and attention.",
     all_types: "All formats", download: "Download", downloads: "downloads",
     play: "Play", back: "Back",
     empty_courses: "There are no courses in this section yet. New lessons are coming soon.",
@@ -220,9 +220,12 @@ window.I18N = {
 (function () {
   const saved = (() => { try { return localStorage.getItem('eq_lang'); } catch (e) { return null; } })();
   window.LANG = ['uz', 'ru', 'en'].includes(saved) ? saved : 'uz';
-  window.t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.uz[k] || k;
+  // O'zbekcha imlo: o' g' harflari ʻ bilan, tutuq belgisi ʼ bilan chiqadi (bazada oddiy ' yozilgan bo'lsa ham)
+  window.uzq = (s) => String(s).replace(/([oOgG])['’‘`](?=\p{L})/gu, '$1ʻ').replace(/(\p{L})['’‘`](?=\p{L})/gu, '$1ʼ');
+  const cache = {};
+  window.t = (k) => { if (I18N[LANG] && LANG !== 'uz' && I18N[LANG][k]) return I18N[LANG][k]; const s = I18N.uz[k]; return s ? cache[k] || (cache[k] = uzq(s)) : k; };
   window.setLang = (l) => { window.LANG = l; try { localStorage.setItem('eq_lang', l); } catch (e) {} document.documentElement.lang = l; };
   // Kontent maydonlari: tanlangan tildagi matn bo'lmasa, o'zbekchasi ko'rsatiladi
-  window.tf = (obj, field) => (obj && (obj[field + '_' + LANG] || obj[field + '_uz'])) || '';
+  window.tf = (obj, field) => { if (!obj) return ''; const o = LANG !== 'uz' && obj[field + '_' + LANG]; return o || (obj[field + '_uz'] ? uzq(obj[field + '_uz']) : ''); };
   document.documentElement.lang = window.LANG;
 })();

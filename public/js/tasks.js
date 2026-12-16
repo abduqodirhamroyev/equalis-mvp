@@ -87,12 +87,12 @@
     let inner = '';
     const mime = m.mime || '';
     if (m.kind === 'audio') inner = `<audio controls preload="metadata" src="${url}"></audio>`;
-    else if (m.kind === 'videonote') inner = `<video class="vnote" playsinline preload="metadata" src="${url}" tabindex="0" role="button" aria-label="${esc(t('rec_video'))} — ▶/❚❚"></video><span class="vnote-play" aria-hidden="true">▶</span>`;
+    else if (m.kind === 'videonote') inner = `<video class="vnote" playsinline preload="metadata" src="${url}" tabindex="0" role="button" aria-label="${esc(t('rec_video'))} — ▶/❚❚"></video><span class="vnote-play" aria-hidden="true">${ICON.play}</span>`;
     else if (m.kind === 'file') {
       if (mime.startsWith('video/')) inner = `<video class="vfile" controls playsinline preload="metadata" src="${url}"></video>`;
       else if (mime.startsWith('image/')) inner = `<a href="${url}" target="_blank" rel="noopener"><img class="ifile" src="${url}" alt="${esc(m.file_name)}"></a>`;
       else if (mime.startsWith('audio/')) inner = `<audio controls preload="metadata" src="${url}"></audio>`;
-      inner += `<a class="file-chip" href="${url}?download=1"><span aria-hidden="true">📄</span><span><b>${esc(m.file_name)}</b><br><small>${fmtSize(m.file_size || 0)} · ${esc(t('download'))}</small></span></a>`;
+      inner += `<a class="file-chip" href="${url}?download=1"><span aria-hidden="true">${ICON.file}</span><span><b>${esc(m.file_name)}</b><br><small>${fmtSize(m.file_size || 0)} · ${esc(t('download'))}</small></span></a>`;
     }
     if (m.body) inner += `<div class="msg-text">${esc(m.body).replace(/\n/g, '<br>')}</div>`;
     return `<div class="msg ${mine ? 'mine' : 'theirs'} ${m.kind}" data-id="${m.id}">
@@ -118,11 +118,11 @@
         <div class="chat-log" id="log" role="log" aria-live="polite" aria-label="${esc(a.title)}"></div>
         <div class="rec-bar" id="recBar" hidden></div>
         <form class="composer" id="composer">
-          <label class="icon-btn" title="${esc(t('attach'))}"><input type="file" id="fileIn" hidden accept="video/*,audio/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.odt,.zip"><span aria-hidden="true">📎</span><span class="sr-only">${esc(t('attach'))}</span></label>
+          <label class="icon-btn" title="${esc(t('attach'))}"><input type="file" id="fileIn" hidden accept="video/*,audio/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.odt,.zip"><span aria-hidden="true">${ICON.clip}</span><span class="sr-only">${esc(t('attach'))}</span></label>
           <textarea id="msgIn" rows="1" placeholder="${esc(t('type_msg'))}" aria-label="${esc(t('type_msg'))}"></textarea>
-          <button type="button" class="icon-btn" id="micBtn" title="${esc(t('rec_audio'))}" aria-label="${esc(t('rec_audio'))}">🎤</button>
-          <button type="button" class="icon-btn" id="camBtn" title="${esc(t('rec_video'))} (${esc(t('vnote_hint'))})" aria-label="${esc(t('rec_video'))}">🎥</button>
-          <button type="submit" class="icon-btn send" aria-label="${esc(t('send_msg'))}">➤</button>
+          <button type="button" class="icon-btn" id="micBtn" title="${esc(t('rec_audio'))}" aria-label="${esc(t('rec_audio'))}">${ICON.mic}</button>
+          <button type="button" class="icon-btn" id="camBtn" title="${esc(t('rec_video'))} (${esc(t('vnote_hint'))})" aria-label="${esc(t('rec_video'))}">${ICON.cam}</button>
+          <button type="submit" class="icon-btn send" aria-label="${esc(t('send_msg'))}">${ICON.send}</button>
         </form>
       </div></div>`;
 
@@ -207,7 +207,7 @@
       if (f.size > MAX) { alertErr(new Error('file_too_large')); return; }
       const fd = new FormData(); fd.append('file', f, f.name); fd.append('kind', 'file');
       const cap = inp.value.trim(); if (cap) { fd.append('body', cap); inp.value = ''; }
-      await sendForm(fd, '📎 ' + f.name);
+      await sendForm(fd, f.name);
     };
 
     // Ovozli xabar va videoxabar (MediaRecorder)
@@ -248,14 +248,14 @@
         const purl = URL.createObjectURL(blob);
         recBar.innerHTML = `<span class="meta">${esc(t('preview'))}:</span>
           ${kind === 'audio' ? `<audio controls src="${purl}"></audio>` : `<video class="vnote" controls playsinline src="${purl}"></video>`}
-          <button type="button" class="btn btn-primary btn-sm" id="recSend">➤ ${esc(t('send_msg'))}</button>
+          <button type="button" class="btn btn-primary btn-sm" id="recSend">${esc(t('send_msg'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="recDrop">${esc(t('cancel'))}</button>`;
         $('#recDrop').onclick = () => { URL.revokeObjectURL(purl); recBar.hidden = true; recBar.innerHTML = ''; };
         $('#recSend').onclick = async () => {
           if (blob.size > MAX) { alertErr(new Error('file_too_large')); return; }
           const fd = new FormData(); fd.append('kind', kind); fd.append('file', blob, (kind === 'audio' ? 'ovozli-xabar' : 'videoxabar') + '-' + Date.now() + ext);
           recBar.hidden = true; recBar.innerHTML = ''; URL.revokeObjectURL(purl);
-          await sendForm(fd, kind === 'audio' ? '🎤 ' + t('rec_audio') : '🎥 ' + t('rec_video'));
+          await sendForm(fd, kind === 'audio' ? t('rec_audio') : t('rec_video'));
         };
         $('#recSend').focus();
       };
