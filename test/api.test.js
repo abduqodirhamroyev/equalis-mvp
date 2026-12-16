@@ -73,3 +73,10 @@ test('CSRF, kirish cheklovi, rozilik, admin yashirishi, hisobni o\'chirish', asy
   assert.equal((await B('DELETE', '/api/me', { password: 'xato' })).status, 403); assert.equal((await B('DELETE', '/api/me', { password: 'parol-123' })).status, 200); assert.equal((await B('GET', '/api/me')).data.user, null);
   assert.equal((await S.client()('POST', '/api/admin/login', { login: 'Abduqodir', password: 'eski' })).status, 401);
 });
+
+test('bosh sahifa: namuna savol javobsiz beriladi, javob serverda tekshiriladi', async () => {
+  const c = S.client(), h = (await c('GET', '/api/home')).data;
+  assert.ok(Array.isArray(h.courses) && Array.isArray(h.games));
+  if (h.lesson) { assert.equal('correct' in h.lesson.question, false); const r = await Promise.all(h.lesson.question.options.map((_, i) => c('POST', '/api/home/answer', { choice: i }))); assert.equal(r.filter(x => x.data.correct).length, 1); }
+  else assert.equal((await c('POST', '/api/home/answer', { choice: 0 })).status, 404);
+});
