@@ -27,7 +27,7 @@
       <div class="player-layout"><div>
         ${l.locked ? `<div class="locked">${list[i] && list[i].youtube_id ? `<img src="https://i.ytimg.com/vi/${esc(list[i].youtube_id)}/hq2.jpg" alt="">` : subjectArt(c && c.subject, c && c.title_uz)}<div><p>${esc(t('login_to_watch'))}</p><a class="btn btn-amber" href="#/register/student">${esc(t('register'))}</a><a class="btn btn-ghost" href="#/login/student">${esc(t('login'))}</a></div></div>`
           : l.video_url || l.youtube_id ? '<div id="playerHost"></div>' : E.emptyBox('err_video_required')}
-        ${stu ? `<div id="lessonProg" class="lesson-prog">${E.progressBar(l.progress.percent, t('lesson_progress'))}</div>` : ''}
+        ${stu ? `<div id="lessonProg" class="lesson-prog">${E.progressBar(l.progress.percent, t('lesson_progress'))}</div><section class="panel-s" id="lessonStars"></section>` : ''}
         ${tf(l, 'desc') ? `<p class="prose">${esc(tf(l, 'desc')).replace(/\n/g, '<br>')}</p>` : ''}
         ${l.simple_text ? `<details class="panel-s" ${needs.includes('simple') ? 'open' : ''}><summary><h2>${esc(t('simple_text'))}</h2></summary><p class="prose">${esc(tc(l.simple_text)).replace(/\n/g, '<br>')}</p></details>` : ''}
         ${vq.length ? `<section class="panel-s"><h2>${esc(t('in_video_q'))}</h2><ul class="plain" id="vqList"></ul></section>` : ''}
@@ -38,18 +38,19 @@
         ${list.length ? `<div class="card"><h2>${esc(t('course_lessons'))}</h2><ul class="lesson-list">${list.map((x, n) => `<li class="${x.percent >= 90 ? 'done' : ''}"><a href="#/lesson/${x.id}" class="${x.id === l.id ? 'current' : ''}" ${x.id === l.id ? 'aria-current="page"' : ''}><span class="n" aria-hidden="true">${x.percent >= 90 ? '✓' : n + 1}</span><span class="info">${esc(tf(x, 'title'))}${stu ? `<br><small>${x.percent}%</small>` : ''}</span></a></li>`).join('')}</ul></div>` : ''}
       </aside></div></div>`;
     if (l.locked) return;
-    let player = null;
+    const stars = stu ? window.EQ_STARS.lesson($('#lessonStars'), l) : () => {};
+    let player = null, seen = l.progress.percent;
     const drawQ = () => { const u = $('#vqList'); if (!u) return; u.innerHTML = vq.map(q => `<li class="req-row"><span><b>${P.mmss(q.at_sec)}</b> ${esc(tc(q.text))}<br><span class="meta">${q.answered ? (q.answered.correct ? '✓ ' + esc(t('q_correct')) : '↺ ' + esc(t('q_wrong'))) : esc(t('q_unanswered'))}</span></span>
       ${stu && !(q.answered && q.answered.correct) ? `<button type="button" class="btn btn-ghost btn-sm" data-q="${q.id}">${esc(t('q_answer'))}</button>` : ''}</li>`).join('');
       u.querySelectorAll('[data-q]').forEach(b => b.onclick = () => player && player.openQuestion(+b.dataset.q)); };
     drawQ();
     if ($('#playerHost')) {
-      player = P.mount($('#playerHost'), l, { student: stu, needs, onAnswer: drawQ, onPercent: (p) => { const b = $('#lessonProg'); if (b) b.innerHTML = E.progressBar(p, t('lesson_progress')); const s = main().querySelector('.lesson-list a.current small'); if (s) s.textContent = p + '%'; } });
+      player = P.mount($('#playerHost'), l, { student: stu, needs, onAnswer: () => { drawQ(); stars(); }, onPercent: (p) => { if (p !== seen) { seen = p; stars(); } const b = $('#lessonProg'); if (b) b.innerHTML = E.progressBar(p, t('lesson_progress')); const s = main().querySelector('.lesson-list a.current small'); if (s) s.textContent = p + '%'; } });
       setTracker(() => player.destroy());
     }
-    if (tq.length) drawTest(l, tq, stu, l.test);
+    if (tq.length) drawTest(l, tq, stu, l.test, stars);
   }
-  function drawTest(l, tq, stu, last) {
+  function drawTest(l, tq, stu, last, stars) {
     const s = $('#testSec');
     const res = (r) => `<p class="result ${r.level === 'mastered' ? 'good' : 'try'}">${esc(t('test_result'))}: <b>${r.score}%</b> ${levelPill(r.level)}</p>`;
     s.innerHTML = `<h2>${esc(t('lesson_test'))}</h2>${last ? res(last) : ''}<form id="ltForm" class="quiz">${tq.map((q, i) => `<fieldset class="q-card"><legend><b>${i + 1}.</b> ${esc(tc(q.text))}</legend>${q.has_audio ? `<audio controls preload="none" aria-label="${esc(t('q_audio'))}" src="/api/questions/${q.id}/audio"></audio>` : ''}
@@ -57,7 +58,7 @@
       <div id="ltRes" role="status" aria-live="polite"></div>${stu ? `<button class="btn btn-primary">${esc(t('check_answers'))}</button>` : ''}</form>`;
     $('#ltForm').onsubmit = async (e) => {
       e.preventDefault(); const answers = {}; tq.forEach(q => { const v = e.target['q' + q.id].value; if (v !== '') answers[q.id] = +v; });
-      try { const r = await J(`/api/lessons/${l.id}/test`, { answers }); $('#ltRes').innerHTML = res(r); } catch (err) { $('#ltRes').innerHTML = `<p class="error">${esc(errMsg(err))}</p>`; }
+      try { const r = await J(`/api/lessons/${l.id}/test`, { answers }); $('#ltRes').innerHTML = res(r); stars(); } catch (err) { $('#ltRes').innerHTML = `<p class="error">${esc(errMsg(err))}</p>`; }
     };
   }
 
@@ -66,9 +67,10 @@
     const d = await api('/api/me/learning');
     el.innerHTML = `${d.continue ? `<section class="continue"><div><span class="meta">${gradeL(d.continue.grade)} ${esc(subjectName(d.continue))}</span><h2>${esc(tf(d.continue, 'title'))}</h2>${pct(d.continue.percent)}</div><a class="btn btn-amber" href="#/lesson/${d.continue.id}">${esc(t('continue_lesson'))}</a></section>` : ''}
       <div class="grid g2"><section class="panel-s"><h2>${esc(t('subject_results'))}</h2>${d.subjects.length ? `<div class="tbl-wrap"><table class="tbl-s"><thead><tr><th>${esc(t('subject'))}</th><th>${esc(t('watched_l'))}</th><th>${esc(t('test_l'))}</th></tr></thead><tbody>${d.subjects.map(s => `<tr><td>${esc(subjectName(s))} <span class="meta">${gradeL(s.grade)}</span></td><td>${pct(s.watched)}</td><td>${s.test == null ? '—' : s.test + '%'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="meta">${esc(t('no_results'))}</p>`}</section>
-      <section class="panel-s"><h2>${esc(t('repeat_topics'))}</h2>${d.repeat.length ? `<ul class="plain">${d.repeat.map(l => `<li><a href="#/lesson/${l.id}"><b>${esc(tf(l, 'title'))}</b></a><br><span class="meta">${esc(subjectName(l))}${l.chapter ? ' · ' + esc(tc(l.chapter)) : ''}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('no_repeat'))}</p>`}</section></div>
+      <section class="panel-s"><h2>${esc(t('repeat_topics'))}</h2>${d.repeat.length ? `<ul class="plain">${d.repeat.map(l => `<li><a href="#/lesson/${l.id}"><b>${esc(tf(l, 'title'))}</b></a><br><span class="meta">${esc(subjectName(l))}${l.chapter ? ' · ' + esc(tc(l.chapter)) : ''}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('no_repeat'))}</p>`}</section></div><div id="myStars"></div>
       <section class="panel-s"><h2>${esc(t('my_groups'))}</h2>${d.groups.length ? `<ul class="plain">${d.groups.map(g => `<li class="req-row"><span><b>${esc(g.name)}</b> · ${esc(g.teacher)}</span><button type="button" class="linkbtn" data-leave="${g.id}">${esc(t('leave'))}</button></li>`).join('')}</ul>` : `<p class="meta">${esc(t('no_groups'))}</p>`}
         <form id="joinForm" class="inline-form" novalidate><div class="field"><label for="j_code">${esc(t('group_code'))}</label><input id="j_code" name="code" autocomplete="off" autocapitalize="characters" required></div><button class="btn btn-primary">${esc(t('join'))}</button></form><p class="meta">${esc(t('join_hint'))}</p><div class="error" id="joinErr" role="alert"></div></section>`;
+    window.EQ_STARS.section($('#myStars')).catch(() => {});
     $('#joinForm').onsubmit = async (e) => { e.preventDefault(); $('#joinErr').textContent = ''; try { await J('/api/groups/join', { code: e.target.code.value }); studentSections(el); } catch (err) { $('#joinErr').textContent = errMsg(err); } };
     el.querySelectorAll('[data-leave]').forEach(b => confirmBtn(b, async () => { await api(`/api/groups/${b.dataset.leave}/leave`, { method: 'DELETE' }); studentSections(el); }));
   }
@@ -190,6 +192,7 @@
     const g = await api(`/api/groups/${id}/report`);
     main().innerHTML = E.pageHead(g.name, `${t('g_code')}: ${g.code}`, `<div class="crumbs"><a href="#/dashboard">← ${esc(t('nav_dashboard'))}</a></div>`) + `<div class="container dash"><p class="meta">${esc(t('g_no_diag'))}</p><p class="meta" id="bktNote"></p>
       ${g.members.length ? g.members.map(m => `<section class="panel-s ${m.help ? 'highlight' : ''}"><div class="sec-row"><h2>${esc(m.name)} ${m.help ? `<span class="pill-s s-help">! ${esc(t('g_help'))}</span>` : ''}</h2><button type="button" class="linkbtn" data-kick="${m.id}">${esc(t('g_remove'))}</button></div>${lessonRows(m.lessons, m.id)}</section>`).join('') : `<div class="empty">${E.IC.box}<p>${esc(t('g_empty'))}</p></div>`}
+      ${g.members.length ? `<section class="panel-s"><h2>${esc(t('s_group'))}</h2>${window.EQ_STARS.groupGoal(g)}</section>` : ''}
       <section class="panel-s"><h2>${esc(t('g_spots'))}</h2>${g.spots.length ? `<ul class="plain">${g.spots.map(s => `<li><a href="#/lesson/${s.lesson_id}"><b>${esc(tf(s, 'title'))}</b></a> · ${P.mmss(s.from)}–${P.mmss(s.to)} · ${s.students} ${esc(t('g_students'))}</li>`).join('')}</ul>` : `<p class="meta">${esc(t('g_no_spots'))}</p>`}</section>
       <p><button type="button" class="linkbtn" id="gDel">${esc(t('g_delete'))}</button></p></div>`;
     if (g.members.length) api(`/api/groups/${id}/mastery`).then(r => {

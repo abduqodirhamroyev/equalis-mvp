@@ -38,4 +38,14 @@ const testLevel = (score) => score == null ? null : score >= T.TEST_MASTERED ? '
 // states — eng yangi darsdan boshlab
 const needsHelp = (states) => states.length >= T.HELP_STREAK && states.slice(0, T.HELP_STREAK).every(s => s === 'not_understood');
 
-module.exports = { merge, total, overlap, percent, lessonState, testLevel, needsHelp };
+// Yulduzlar: ko'rgani, video savollari va dars testi uchun bittadan. Tezlik va urinishlar soni hisobga olinmaydi.
+// Qiymat: true/false, darsda bunday qism bo'lmasa null
+function stars({ percent, total, correct, hasTest, best }) {
+  return { watch: percent >= T.VIDEO_WATCHED, answers: total ? correct === total : null, test: hasTest ? best != null && best >= T.TEST_MASTERED : null };
+}
+const starCount = (s) => Object.values(s).filter(x => x === true).length;
+const starMax = (s) => Object.values(s).filter(x => x !== null).length;
+// Guruhning umumiy maqsadi: keyingi 10 ta yulduz
+const groupGoal = (n) => (Math.floor(n / T.GROUP_STEP) + 1) * T.GROUP_STEP;
+
+module.exports = { stars, starCount, starMax, groupGoal, merge, total, overlap, percent, lessonState, testLevel, needsHelp };

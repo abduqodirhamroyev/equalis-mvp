@@ -65,6 +65,18 @@ test('talaba /teacher ga, o\'qituvchi boshqa guruhga kira olmaydi', async () => 
   assert.equal((await T2('GET', `/api/groups/${g.id}/mastery`)).status, 403); assert.equal((await T2('GET', `/api/groups/${g.id}/report`)).status, 403); assert.equal((await T2('GET', `/api/students/${aid}/overview`)).status, 403); assert.equal((await T2('GET', '/api/teacher/lessons/' + lesson)).status, 404);
   assert.equal((await T1('GET', `/api/students/${aid}/overview`)).status, 200); await T1('DELETE', `/api/groups/${g.id}/members/${aid}`); assert.equal((await T1('GET', `/api/students/${aid}/overview`)).status, 403);
 });
+test('yulduzlar: xato kamaytirmaydi, test eng yaxshi natija bo\'yicha, guruhda kimniki ekani ko\'rinmaydi', async () => {
+  assert.deepEqual(M.stars({ percent: 70, total: 2, correct: 2, hasTest: true, best: 80 }), { watch: true, answers: true, test: true });
+  assert.deepEqual(M.stars({ percent: 69, total: 0, correct: 0, hasTest: false, best: null }), { watch: false, answers: null, test: null });
+  assert.deepEqual([0, 9, 10, 23].map(M.groupGoal), [10, 10, 20, 30]);
+  const st = async () => (await A('GET', '/api/me/stars')).data; let s = await st(); const me = s.lessons.find(l => l.id === lesson);
+  assert.deepEqual(me.parts, { watch: false, answers: true, test: false }); assert.equal(s.badges.retry, true); assert.equal(s.badges.asked, false); assert.equal(s.badges.days, false);
+  await A('POST', `/api/lessons/${lesson}/test`, { answers: Object.fromEntries(tq.map(q => [q, 1])) }); s = await st(); assert.equal(s.total, 2);
+  await A('POST', `/api/lessons/${lesson}/test`, { answers: Object.fromEntries(tq.map(q => [q, 0])) }); assert.equal((await st()).total, 2);
+  const g = (await T1('POST', '/api/groups', { name: '5-B' })).data; await A('POST', '/api/groups/join', { code: g.code }); await B('POST', '/api/groups/join', { code: g.code });
+  const b = (await B('GET', '/api/me/stars')).data; assert.equal(b.total, 0); assert.deepEqual(b.groups.find(x => x.id === g.id), { id: g.id, name: '5-B', stars: 2, goal: 10 });
+  const rep = (await T1('GET', `/api/groups/${g.id}/report`)).data; assert.equal(rep.stars, 2); assert.equal((await T1('GET', '/api/me/stars')).status, 403); assert.equal((await S.client()('GET', '/api/me/stars')).status, 401);
+});
 test('CSRF, kirish cheklovi, rozilik, admin yashirishi, hisobni o\'chirish', async () => {
   assert.equal((await A('PUT', '/api/me/needs', { needs: ['sign'] }, { origin: 'https://evil.example' })).status, 403); assert.deepEqual((await A('PUT', '/api/me/needs', { needs: ['sign', 'diagnosis'] })).data.needs, ['sign']);
   const x = S.client(); let last; for (let i = 0; i < 11; i++) last = await x('POST', '/api/auth/login', { email: 'bb@test.uz', password: 'xato' }); assert.equal(last.status, 429);
