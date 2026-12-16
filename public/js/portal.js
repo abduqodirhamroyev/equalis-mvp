@@ -21,7 +21,7 @@
     let role = ROLES.includes(roleArg) ? roleArg : 'student';
     const draw = () => {
       main().innerHTML = `<div class="container"><div class="card auth-box wide">
-        <h1 style="font-size:2rem">${esc(t(reg ? 'register_title' : 'login_title'))}</h1>
+        <h1>${esc(t(reg ? 'register_title' : 'login_title'))}</h1>
         <p class="meta">${esc(t(reg ? 'register_as' : 'login_as'))}</p>
         <div class="role-tabs" role="tablist">
           ${ROLES.map(r => `<button type="button" role="tab" class="role-tab ${r === role ? 'on' : ''}" aria-selected="${r === role}" data-r="${r}">
@@ -76,7 +76,7 @@
     <span class="kicker">${esc(t('role_' + me.role))}</span><h1>${esc(title)}</h1><p>${esc(me.name)} · ${esc(me.email)} · <a href="#/settings">${esc(t('settings'))}</a></p></div></div>`;
 
   const certCard = (c) => `<a class="card cert-card" href="#/certificate/${esc(c.code)}">
-      <div class="cert-ic" aria-hidden="true">🏅</div><div><b>${esc(tf(c, 'title'))}</b><br><span class="meta">${esc(c.code)} · ${fmtDate(c.issued_at)}</span></div></a>`;
+      <div class="cert-ic" aria-hidden="true">${ICON.medal}</div><div><b>${esc(tf(c, 'title'))}</b><br><span class="meta">${esc(c.code)} · ${fmtDate(c.issued_at)}</span></div></a>`;
 
   async function studentDash(me) {
     const [o, reqs, apps, notes] = await Promise.all([api('/api/me/overview'), api('/api/me/link-requests'), api('/api/me/applications'), api('/api/me/notes')]);
@@ -97,7 +97,7 @@
       <div class="grid g2">
         <section class="panel-s"><h2>${esc(t('my_applications'))}</h2>
           ${apps.length ? `<ul class="plain">${apps.map(a => `<li><a href="#/vacancy/${a.vacancy_id}"><b>${esc(tf(a, 'title'))}</b></a> — ${esc(a.company)}<br><span class="meta">${fmtDate(a.created_at)}</span> ${sBadge(a.status)}</li>`).join('')}</ul>`
-            : `<p class="meta">${esc(t('no_apps'))} <a href="#/careers">${esc(t('nav_careers'))} →</a></p>`}
+            : `<p class="meta">${esc(t('no_apps'))} <a href="#/careers">${esc(t('nav_careers'))}</a></p>`}
         </section>
         <section class="panel-s"><h2>${esc(t('teacher_notes'))}</h2>
           ${notes.length ? notes.map(n => `<div class="note"><b>${esc(n.title)}</b><p>${esc(n.body)}</p><span class="meta">${esc(n.author)} · ${fmtDate(n.created_at)}</span></div>`).join('') : `<p class="meta">${esc(t('no_notes'))}</p>`}
@@ -203,14 +203,14 @@
             ${o.courses.map(c => `<tr><td><a href="#/course/${c.id}">${esc(tf(c, 'title'))}</a></td>
               <td style="min-width:150px"><div class="progress"><span style="width:${c.progress.percent}%"></span></div> ${c.progress.percent}%</td>
               <td>${c.completion.done}/${c.completion.total}</td>
-              <td>${c.completion.hasQuiz ? (c.completion.passed ? '✔ ' + c.completion.bestScore + '%' : (c.completion.bestScore != null ? c.completion.bestScore + '%' : '—')) : '—'}</td>
-              <td>${c.completion.certificate ? `<a href="#/certificate/${esc(c.completion.certificate.code)}">🏅 ${esc(c.completion.certificate.code)}</a>` : '—'}</td></tr>`).join('')}
+              <td>${c.completion.hasQuiz ? (c.completion.passed ? '✓ ' + c.completion.bestScore + '%' : (c.completion.bestScore != null ? c.completion.bestScore + '%' : '—')) : '—'}</td>
+              <td>${c.completion.certificate ? `<a href="#/certificate/${esc(c.completion.certificate.code)}">${ICON.medal} ${esc(c.completion.certificate.code)}</a>` : '—'}</td></tr>`).join('')}
           </tbody></table></div>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
         </section>
         <section class="panel-s"><h2>${esc(t('g_report'))}</h2>${window.EQ_LEARN.lessonRows(o.lessons)}</section>
         <div class="grid g2">
           <section class="panel-s"><h2>${esc(t('completed_lessons'))}</h2>
-            ${o.completedLessons.length ? `<ul class="plain">${o.completedLessons.map(l => `<li>✔ <b>${esc(tf(l, 'title'))}</b><br><span class="meta">${esc(LANG === 'ru' ? (l.course_ru || l.course_uz) : LANG === 'en' ? (l.course_en || l.course_uz) : l.course_uz)} · ${fmtDate(l.updated_at)}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
+            ${o.completedLessons.length ? `<ul class="plain">${o.completedLessons.map(l => `<li>✓ <b>${esc(tf(l, 'title'))}</b><br><span class="meta">${esc(LANG === 'ru' ? (l.course_ru || l.course_uz) : LANG === 'en' ? (l.course_en || l.course_uz) : l.course_uz)} · ${fmtDate(l.updated_at)}</span></li>`).join('')}</ul>` : `<p class="meta">${esc(t('profile_empty'))}</p>`}
           </section>
           <section class="panel-s"><h2>${esc(t('certificates'))}</h2>
             ${o.certificates.length ? o.certificates.map(certCard).join('') : `<p class="meta">${esc(t('no_certs'))}</p>`}
@@ -229,10 +229,10 @@
     try { c = await api('/api/courses/' + course.id + '/completion'); } catch (e) { return; }
     if (!box.isConnected) return;
     let inner = `<h3 style="margin-top:20px">${esc(t('completion_check'))}</h3>`;
-    if (c.certificate) inner += `<p>✔ ${esc(t('check_passed'))}</p><a class="btn btn-amber" style="width:100%" href="#/certificate/${esc(c.certificate.code)}">🏅 ${esc(t('view_certificate'))}</a>`;
+    if (c.certificate) inner += `<p>✓ ${esc(t('check_passed'))}</p><a class="btn btn-amber" style="width:100%" href="#/certificate/${esc(c.certificate.code)}">${ICON.medal} ${esc(t('view_certificate'))}</a>`;
     else if (!c.allWatched) inner += `<p class="meta">${esc(t('finish_first'))} (${c.done}/${c.total})</p>`;
     else if (c.hasQuiz && !c.passed) inner += `${c.bestScore != null ? `<p class="meta">${esc(t('best_score'))}: ${c.bestScore}%</p>` : ''}<a class="btn btn-amber" style="width:100%" href="#/quiz/${course.id}">${esc(t('take_check'))}</a>`;
-    else inner += `<button class="btn btn-amber" style="width:100%" id="getCert">🏅 ${esc(t('get_certificate'))}</button>`;
+    else inner += `<button class="btn btn-amber" style="width:100%" id="getCert">${ICON.medal} ${esc(t('get_certificate'))}</button>`;
     box.innerHTML = inner;
     const gc = box.querySelector('#getCert');
     if (gc) gc.onclick = async () => { try { const r = await api('/api/courses/' + course.id + '/certificate', { method: 'POST' }); E.go('#/certificate/' + r.code); } catch (e) { box.insertAdjacentHTML('beforeend', `<div class="error">${esc(errMsg(e))}</div>`); } };
@@ -259,7 +259,7 @@
       try {
         const r = await api('/api/courses/' + courseId + '/quiz', { method: 'POST', body: JSON.stringify({ answers }) });
         $('#quizRes').innerHTML = r.passed
-          ? `<div class="result good"><h2>🎉 ${esc(t('passed_msg'))}</h2><p>${esc(t('your_score'))}: <b>${r.score}%</b> (${r.right}/${r.total})</p><a class="btn btn-amber" href="#/certificate/${esc(r.certificate.code)}">🏅 ${esc(t('view_certificate'))}</a></div>`
+          ? `<div class="result good"><h2>${esc(t('passed_msg'))}</h2><p>${esc(t('your_score'))}: <b>${r.score}%</b> (${r.right}/${r.total})</p><a class="btn btn-amber" href="#/certificate/${esc(r.certificate.code)}">${ICON.medal} ${esc(t('view_certificate'))}</a></div>`
           : `<div class="result try"><h2>${esc(t('failed_msg'))}</h2><p>${esc(t('your_score'))}: <b>${r.score}%</b> (${r.right}/${r.total})</p><a class="btn btn-ghost" href="#/course/${courseId}">← ${esc(t('course_lessons'))}</a></div>`;
         $('#quizRes').scrollIntoView({ block: 'center' });
       } catch (err) { $('#quizErr').textContent = errMsg(err); }
@@ -275,7 +275,7 @@
       <div class="no-print" style="display:flex;gap:10px;justify-content:flex-end;margin:20px 0"><button class="btn btn-primary" id="printBtn">⬇ ${esc(t('cert_print'))}</button></div>
       <article class="certificate" aria-label="${esc(t('cert_title'))}">
         <div class="cert-inner">
-          <div class="cert-brand"><span class="logo-mark" aria-hidden="true">E</span> Equalis</div>
+          <div class="cert-brand"><span class="logo-mark" aria-hidden="true"></span> Equalis</div>
           <h1>${esc(t('cert_title'))}</h1>
           <p class="cert-lead">${esc(t('cert_awarded'))}</p>
           <p class="cert-name">${esc(c.name)}</p>
@@ -310,7 +310,7 @@
       ${list.length ? `<div class="grid g2">${list.map(v => `<a class="card vac-card" href="#/vacancy/${v.id}">
           <div class="vac-top"><span class="tag">${esc(v.specialty)}</span><span class="tag emp">${esc(empLabel(v.employment))}</span></div>
           <h3>${esc(tf(v, 'title'))}</h3>
-          <p class="meta">🏢 ${esc(v.company)}${v.location ? ' · 📍 ' + esc(v.location) : ''}${v.salary ? ' · 💰 ' + esc(v.salary) : ''}</p>
+          <p class="meta">${esc(v.company)}${v.location ? ', ' + esc(v.location) : ''}${v.salary ? ', ' + esc(v.salary) : ''}</p>
           ${v.accessibility ? `<p class="access">♿ ${esc(v.accessibility)}</p>` : ''}
         </a>`).join('')}</div>` : E.emptyBox('empty_vacancies')}
     </div>`;
@@ -325,7 +325,7 @@
     let applyBox;
     if (!me) applyBox = `<div class="notice">${esc(t('login_to_apply'))} <a href="#/login/student">${esc(t('login'))}</a></div>`;
     else if (me.role !== 'student') applyBox = `<div class="notice">${esc(t('only_students_apply'))}</div>`;
-    else if (v.myApplication) applyBox = `<div class="ok-box">✔ ${esc(t('already_applied'))} — ${sBadge(v.myApplication.status)}</div>`;
+    else if (v.myApplication) applyBox = `<div class="ok-box">✓ ${esc(t('already_applied'))} — ${sBadge(v.myApplication.status)}</div>`;
     else applyBox = `<form id="applyForm" novalidate>
         <div class="field"><label for="a_phone">${esc(t('f_phone'))}</label><input id="a_phone" name="phone" type="tel" autocomplete="tel" required></div>
         <div class="field"><label for="a_msg">${esc(t('f_cover'))}</label><textarea id="a_msg" name="message" rows="4"></textarea></div>
@@ -333,7 +333,7 @@
         <button class="btn btn-amber" style="width:100%">${esc(t('apply'))}</button></form>`;
     main().innerHTML = `<div class="page-head"><div class="container"><div class="crumbs"><a href="#/careers">← ${esc(t('nav_careers'))}</a></div>
       <div class="vac-top"><span class="tag">${esc(v.specialty)}</span><span class="tag emp">${esc(empLabel(v.employment))}</span></div>
-      <h1>${esc(tf(v, 'title'))}</h1><p>🏢 ${esc(v.company)}</p></div></div>
+      <h1>${esc(tf(v, 'title'))}</h1><p>${esc(v.company)}</p></div></div>
       <div class="container"><div class="player-layout">
         <div class="card">${tf(v, 'desc') ? `<div class="prose">${esc(tf(v, 'desc')).replace(/\n/g, '<br>')}</div>` : ''}
           <dl class="vac-dl">${row('v_specialty', v.specialty)}${row('v_location', v.location)}${row('v_salary', v.salary)}${row('v_access', v.accessibility)}${row('v_contact', v.contact)}${row('v_deadline', v.deadline)}</dl>
@@ -343,7 +343,7 @@
     const f = $('#applyForm');
     if (f) f.onsubmit = async (e) => {
       e.preventDefault(); $('#applyErr').textContent = '';
-      try { await api('/api/vacancies/' + id + '/apply', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); $('#applyBox').innerHTML = `<div class="ok-box">✔ ${esc(t('applied_ok'))}</div>`; }
+      try { await api('/api/vacancies/' + id + '/apply', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); $('#applyBox').innerHTML = `<div class="ok-box">✓ ${esc(t('applied_ok'))}</div>`; }
       catch (err) { $('#applyErr').textContent = errMsg(err); }
     };
   }

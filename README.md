@@ -1,7 +1,7 @@
 # Equalis — inklyuziv ta'lim platformasi (MVP)
 
 Inklyuziv yoshlar uchun ta'lim platformasi: maktab darslari (1–11-sinflar), IT / Texnologiya darslari,
-o'quv qo'llanmalar (PDF, DOC, DOCX) va qiziqarli o'yinlar. 3 tilda (o'zbek, rus, ingliz), shrift — Times New Roman.
+o'quv qo'llanmalar (PDF, DOC, DOCX) va qiziqarli o'yinlar. 3 tilda (o'zbek, rus, ingliz), shrift — Onest (ochiq litsenziya, `public/fonts`).
 
 ## Ishga tushirish
 Node.js 22 kerak.

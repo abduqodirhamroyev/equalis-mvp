@@ -30,15 +30,15 @@
       <div class="pl-stage"><div class="pl-media">${l.youtube_id ? '<div id="ytplayer"></div>' : `<video id="vid" preload="metadata" playsinline src="${esc(l.video_url)}"></video>`}</div>
         <div class="pl-caps" id="caps" hidden></div>
         ${l.sign_url ? `<div class="pl-sign" id="signBox" role="group" aria-label="${esc(t('sign_window'))}" hidden><video id="signVid" muted playsinline preload="metadata" src="${esc(l.sign_url)}"></video>
-          <div class="pl-sign-tools">${btn('sgMove', t('sign_move'), '⤢')}${btn('sgLess', t('sign_smaller'), '−')}${btn('sgMore', t('sign_bigger'), '+')}</div></div>` : ''}
+          <div class="pl-sign-tools">${btn('sgMove', t('sign_move'), ICON.move)}${btn('sgLess', t('sign_smaller'), '−')}${btn('sgMore', t('sign_bigger'), '+')}</div></div>` : ''}
         <div class="pl-q" id="qBox" role="dialog" aria-modal="true" aria-labelledby="qTxt" hidden></div></div>
       <div class="pl-bar">
-        ${btn('plPlay', t('pl_play'), '▶')}${btn('plBack', t('pl_back'), '↺10')}${btn('plFwd', t('pl_fwd'), '10↻')}
+        ${btn('plPlay', t('pl_play'), ICON.play)}${btn('plBack', t('pl_back'), ICON.back + '10')}${btn('plFwd', t('pl_fwd'), '10' + ICON.fwd)}
         <input type="range" id="plSeek" min="0" max="100" step="1" value="0" aria-label="${esc(t('pl_seek'))}"><span class="pl-time" id="plTime">0:00</span>
         <input type="range" id="plVol" min="0" max="100" step="10" value="100" aria-label="${esc(t('pl_volume'))}">
         ${l.vtt_url ? tog('plSubs', t('pl_subs')) : ''}${l.sign_url ? tog('plSign', t('pl_sign')) : ''}${l.audio_url ? tog('plAudio', t('pl_audio')) : ''}
         <label class="pl-speed"><span>${esc(t('pl_speed'))}</span><select id="plSpeed">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r}×</option>`).join('')}</select></label>
-        ${btn('plFull', t('pl_full'), '⛶')}
+        ${btn('plFull', t('pl_full'), ICON.full)}
       </div>${l.audio_url ? `<audio id="adAud" preload="metadata" src="${esc(l.audio_url)}"></audio>` : ''}</div>`;
     const pl = $('#pl'), qBox = $('#qBox');
     let dead = false, M = null, last = null, playing = false, open = null, returnFocus = null, queue = [], busy = false, dirty = false;
@@ -72,7 +72,7 @@
     }
     function state(p) {
       if (p && !playing && !M.seeking()) last = M.cur();
-      playing = p; $('#plPlay').textContent = p ? '❚❚' : '▶'; $('#plPlay').setAttribute('aria-label', t(p ? 'pl_pause' : 'pl_play')); $('#plPlay').title = t(p ? 'pl_pause' : 'pl_play');
+      playing = p; $('#plPlay').innerHTML = p ? ICON.pause : ICON.play; $('#plPlay').setAttribute('aria-label', t(p ? 'pl_pause' : 'pl_play')); $('#plPlay').title = t(p ? 'pl_pause' : 'pl_play');
       if (p && open) { M.pause(); return; } // savol ochiqligida video yurmaydi
       syncSide(true); if (!p) { last = null; flush(); }
     }
@@ -142,7 +142,7 @@
     function ask(q) {
       asked.add(q.id); returnFocus = pl.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body ? $('#plPlay') : document.activeElement;
       open = q; M.pause(); syncSide(true); flush();
-      qBox.innerHTML = `<div class="pl-q-in"><p class="meta">${esc(t('question'))} · ${mmss(q.at_sec)} · ${esc(t('q_no_hurry'))}</p><h2 id="qTxt" tabindex="-1">${esc(q.text)}</h2>
+      qBox.innerHTML = `<div class="pl-q-in"><p class="meta">${esc(t('question'))}, ${mmss(q.at_sec)}. ${esc(t('q_no_hurry'))}</p><h2 id="qTxt" tabindex="-1">${esc(q.text)}</h2>
         ${q.has_audio ? `<audio controls preload="none" aria-label="${esc(t('q_audio'))}" src="/api/questions/${q.id}/audio"></audio>` : ''}
         <div class="pl-opts">${q.options.map((o, i) => `<button type="button" class="pl-opt" data-o="${i}">${esc(o)}</button>`).join('')}</div>
         <div id="qRes" role="status" aria-live="assertive"></div>
@@ -202,5 +202,5 @@
       destroy: () => { flush(true); dead = true; clearInterval(timer); clearInterval(poll); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onLeave); document.removeEventListener('fullscreenchange', fsPaint); if (ad) ad.pause(); M.destroy(); }
     };
   }
-  window.EQ_PLAYER = { mount, mmss };
+  window.EQ_PLAYER = { mount, mmss, loadYT };
 })();
